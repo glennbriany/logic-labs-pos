@@ -72,7 +72,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         supabase.from('shop_finance_settings').select('*').eq('shop_id',shopId).maybeSingle(),
         supabase.rpc('get_financial_source_health',{ p_shop_id:shopId }),
         supabase.from('sales').select('id,sale_number,customer_name,customer_phone,total_ugx,amount_paid_ugx,status,created_at,completed_at').eq('shop_id',shopId).in('status',['completed','partially_paid']).order('created_at',{ascending:false}).limit(500),
-        supabase.from('supplier_invoices').select('id,invoice_number,supplier_id,invoice_date,due_date,total_amount,amount_paid,status,suppliers!supplier_invoices_supplier_shop_fk(company_name)').eq('shop_id',shopId).order('invoice_date',{ascending:false}).limit(500),
+        supabase.from('supplier_invoices').select('id,record_number,invoice_number,supplier_id,invoice_date,due_date,total_amount,amount_paid,status,suppliers!supplier_invoices_supplier_shop_fk(company_name)').eq('shop_id',shopId).order('invoice_date',{ascending:false}).limit(500),
       ])
       const failure = results.find((result) => result.error)
       if (failure) throw failure.error
@@ -642,7 +642,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       </section>
       <section className="fw-panel"><h3>Cash session register</h3>
         {data.sessions.length ? data.sessions.map((s) => <div className="fw-session-row" key={s.id}>
-          <div className="fw-session-main"><strong>{accountName(s.account_id)}</strong><small>Opened {new Date(s.opened_at).toLocaleString('en-UG')} · Float {money(s.opening_float_ugx)}</small>
+          <div className="fw-session-main"><strong>{s.session_number} · {accountName(s.account_id)}</strong><small>Opened {new Date(s.opened_at).toLocaleString('en-UG')} · Float {money(s.opening_float_ugx)}</small>
             {s.status !== 'open' && <small>Expected {money(s.expected_cash_ugx)} · Counted {money(s.counted_cash_ugx)} · Variance <b className={Number(s.variance_ugx) < 0 ? 'fw-red' : Number(s.variance_ugx) > 0 ? 'fw-orange' : 'fw-green'}>{money(s.variance_ugx)}</b></small>}
           </div><Status value={s.status}/>
           {s.status === 'open' && <div className="fw-close-cash"><input type="number" min="0" step="1" aria-label="Counted cash" placeholder="Counted cash" value={cashCounts[s.id] || ''} onChange={(e) => setCashCounts((current) => ({...current,[s.id]:e.target.value}))}/><button className="fw-button fw-button-secondary" onClick={() => closeCashSession(s)} disabled={busy}>Count and close</button></div>}
@@ -692,8 +692,8 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         </tbody></table></div> : <div className="fw-empty">No outstanding customer balances.</div>}
       </section>
       <section className="fw-panel"><h3>Supplier payables</h3><p className="fw-muted">Outstanding amounts from supplier invoices.</p>
-        {outstandingInvoices.length ? <div className="fw-table-wrap"><table className="fw-table"><thead><tr><th>Invoice</th><th>Supplier</th><th>Invoice date</th><th>Due date</th><th>Invoice value</th><th>Outstanding</th></tr></thead><tbody>
-          {outstandingInvoices.map((invoice) => <tr key={invoice.id}><td><strong>{invoice.invoice_number}</strong></td><td>{invoice.suppliers?.company_name || 'Supplier'}</td><td>{dateLabel(invoice.invoice_date)}</td><td>{dateLabel(invoice.due_date)}</td><td>{money(invoice.total_amount)}</td><td className="fw-orange">{money(Math.max(0,Number(invoice.total_amount || 0)-Number(invoice.amount_paid || 0)))}</td></tr>)}
+        {outstandingInvoices.length ? <div className="fw-table-wrap"><table className="fw-table"><thead><tr><th>Stagyon reference</th><th>Supplier invoice</th><th>Supplier</th><th>Invoice date</th><th>Due date</th><th>Invoice value</th><th>Outstanding</th></tr></thead><tbody>
+          {outstandingInvoices.map((invoice) => <tr key={invoice.id}><td><strong>{invoice.record_number || 'Pending reference'}</strong></td><td>{invoice.invoice_number}</td><td>{invoice.suppliers?.company_name || 'Supplier'}</td><td>{dateLabel(invoice.invoice_date)}</td><td>{dateLabel(invoice.due_date)}</td><td>{money(invoice.total_amount)}</td><td className="fw-orange">{money(Math.max(0,Number(invoice.total_amount || 0)-Number(invoice.amount_paid || 0)))}</td></tr>)}
         </tbody></table></div> : <div className="fw-empty">No outstanding supplier invoices.</div>}
       </section>
       <section className="fw-panel"><h3>Control accounts</h3><p className="fw-muted">These balances come from posted journal entries. Use the Sales and Supplier Accounts registers for source documents and payment histories.</p>
@@ -806,7 +806,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       <div className="fw-section-heading"><div><h3>Period closing</h3><p>Completed weeks, months and financial years are generated as draft reports for review.</p></div></div>
       <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Accounting periods</h3><p>Past weekly and monthly periods are prepared on Finance Centre load.</p></div></div>
         {data.periods.length ? data.periods.map((p) => <div className="fw-period-row" key={p.id}>
-          <div className="fw-period-main"><strong>{p.period_name}</strong><small>{p.period_type} · {dateLabel(p.start_date)} to {dateLabel(p.end_date)}</small>
+          <div className="fw-period-main"><strong>{p.period_number} · {p.period_name}</strong><small>{p.period_type} · {dateLabel(p.start_date)} to {dateLabel(p.end_date)}</small>
             {p.status === 'closed' && <small>Closed {new Date(p.closed_at).toLocaleString('en-UG')} · Assets {money(p.statement_snapshot?.total_assets)} · Working capital {money(p.statement_snapshot?.working_capital)}</small>}
             {canApprove && p.status !== 'closed' && <input placeholder="Closing note (optional)" value={periodNotes[p.id] || ''} onChange={(e) => setPeriodNotes((c) => ({...c,[p.id]:e.target.value}))}/>}
           </div><Status value={p.status}/>
@@ -843,13 +843,13 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
           const original = entryMap.get(item.journal_entry_id)
           const proposed = (item.proposed_lines || []).reduce((sum,line) => sum + Number(line.debit_ugx || 0),0)
           return <div className="fw-approval-row" key={item.id}>
-            <div><strong>{original?.entry_number || 'Journal'} · {item.proposed_memo}</strong><small>Original {money(amountForEntry(original))} · Proposed {money(proposed)}</small><small>Reason: {item.reason}</small><small>Proposed date: {dateLabel(item.proposed_entry_date)}</small></div>
+            <div><strong>{item.correction_number} · {original?.entry_number || 'Journal'} · {item.proposed_memo}</strong><small>Original {money(amountForEntry(original))} · Proposed {money(proposed)}</small><small>Reason: {item.reason}</small><small>Proposed date: {dateLabel(item.proposed_entry_date)}</small></div>
             {canApprove && currentUserId !== item.requested_by ? <div className="fw-review-actions"><input placeholder="Review note" value={reviewNotes[item.id] || ''} onChange={(e) => setReviewNotes((c) => ({...c,[item.id]:e.target.value}))}/><button className="fw-button fw-button-primary" disabled={busy} onClick={() => reviewCorrection(item,'approve')}>Approve correction</button><button className="fw-button fw-button-danger" disabled={busy} onClick={() => reviewCorrection(item,'reject')}>Reject</button></div> : <Status value="pending"/>}
           </div>
         }) : <div className="fw-empty">No correction requests are waiting for approval.</div>}
       </section>
       <section className="fw-panel"><h3>Recent correction history</h3>
-        {data.corrections.filter((x) => x.status !== 'pending').length ? data.corrections.filter((x) => x.status !== 'pending').slice(0,15).map((item) => <div className="fw-list-row" key={item.id}><div><strong>{item.proposed_memo}</strong><small>{item.reason} · {dateLabel(item.created_at)}</small></div><Status value={item.status}/></div>) : <div className="fw-empty">No completed corrections yet.</div>}
+        {data.corrections.filter((x) => x.status !== 'pending').length ? data.corrections.filter((x) => x.status !== 'pending').slice(0,15).map((item) => <div className="fw-list-row" key={item.id}><div><strong>{item.correction_number} · {item.proposed_memo}</strong><small>{item.reason} · {dateLabel(item.created_at)}</small></div><Status value={item.status}/></div>) : <div className="fw-empty">No completed corrections yet.</div>}
       </section>
     </div>}
 
