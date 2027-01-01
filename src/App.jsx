@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react'
 import { supabase } from './lib/supabase'
 import ErpModules from './ErpModules'
+import FinancialDashboard from './FinancialDashboard'
 import './App.css'
 
 const formatUGX = (amount) => {
@@ -3026,7 +3027,7 @@ export default function App() {
               { title: 'Finance', items: [['Payments', '¤', canManagePayments], ['Supplier Accounts', '▤', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Expenses', '−', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payroll', '▦', isOwnerOrManager]] },
               { title: 'Documents', items: [['Documents', '▧', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)]] },
               { title: 'People', items: [['Employee Management', '♙', isOwnerOrManager]] },
-              { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
+              { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Financial Analysis', '◉', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
               { title: 'Settings', items: [['Settings', '⚙', true]] },
             ].map((group) => {
               const visibleItems = group.items.filter(([label, symbol, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase()))
@@ -3134,6 +3135,8 @@ export default function App() {
                                 ? 'Submit expenses for approval and record approved payments.'
                               : activeTab === 'Payroll'
                                 ? 'Prepare employee payroll, review salary records and record payments.'
+                              : activeTab === 'Financial Analysis'
+                                ? 'Analyse cash received, payouts, payroll, supplier balances and operating costs.'
                               : activeTab === 'Reports'
                                 ? 'Track revenue, sales performance and payment collections.'
                                 : activeTab === 'Employee Management'
@@ -3205,6 +3208,7 @@ export default function App() {
                         {!dashboardLoading && dashboardSales.length === 0 && <div className="inventory-state">No sales have been recorded yet.</div>}
                       </div>
                     </section>
+                    <FinancialDashboard shopId={staff.shopId} mode="overview" showPayroll={isOwnerOrManager} onOpenAnalysis={() => setActiveTab('Financial Analysis')} />
                   </>
                 ) : isTechnician ? (
                   <>
@@ -3282,18 +3286,7 @@ export default function App() {
                     </div>
                   </section>
                 )}
-                {dashboardSummary?.finance && (
-                  <section className="panel-card dashboard-finance-summary">
-                    <div className="panel-heading"><div><h2>Finance overview</h2><p>Confirmed collections, expenses awaiting approval and payroll obligations.</p></div></div>
-                    <div className="stats-grid">
-                      <article className="stat-card"><div className="stat-top"><span>Confirmed payments</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.confirmed_payments_ugx)}</strong></article>
-                      <article className="stat-card"><div className="stat-top"><span>Paid expenses</span><span className="stat-icon blue">¤</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.paid_expenses)}</strong></article>
-                      <article className="stat-card"><div className="stat-top"><span>Pending expenses</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.expenses_pending_approval_amount)}</strong><span className="stat-description">{dashboardSummary.finance.expenses_pending_approval_count} awaiting approval</span></article>
-                      <article className="stat-card"><div className="stat-top"><span>Payroll outstanding</span><span className="stat-icon purple">▤</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.payroll_outstanding)}</strong></article>
-                      <article className="stat-card"><div className="stat-top"><span>Pending payments</span><span className="stat-icon orange">…</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.pending_payments_ugx)}</strong><span className="stat-description">{dashboardSummary.finance.pending_payments_count} awaiting confirmation</span></article>
-                    </div>
-                  </section>
-                )}
+
               </>
             )}
 
@@ -5108,6 +5101,10 @@ export default function App() {
                   </div>
                 ) : <div className="inventory-state">No audit activity is available for this period.</div>}
               </section>
+            )}
+
+            {activeTab === 'Financial Analysis' && (
+              <FinancialDashboard shopId={staff.shopId} mode="analysis" showPayroll={isOwnerOrManager} />
             )}
 
             {activeTab === 'Reports' && (
