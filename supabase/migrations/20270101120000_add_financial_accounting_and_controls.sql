@@ -163,6 +163,7 @@ create index if not exists financial_journal_entries_shop_date_idx on public.fin
 create index if not exists financial_journal_lines_shop_account_idx on public.financial_journal_lines(shop_id, account_id);
 create index if not exists financial_correction_requests_shop_status_idx on public.financial_correction_requests(shop_id, status, created_at desc);
 create index if not exists financial_cash_sessions_shop_status_idx on public.financial_cash_sessions(shop_id, status, opened_at desc);
+create unique index if not exists financial_cash_sessions_one_open_per_account_idx on public.financial_cash_sessions(shop_id, account_id) where status='open';
 create index if not exists financial_documents_entry_idx on public.financial_documents(shop_id, journal_entry_id);
 
 alter table public.shop_finance_settings enable row level security;
@@ -589,6 +590,8 @@ as $function$
 declare
   v_period public.financial_periods%rowtype;
   v_pending integer;
+  v_pending_corrections integer;
+  v_open_sessions integer;
   v_debits numeric;
   v_credits numeric;
   v_assets numeric;
@@ -606,6 +609,12 @@ begin
   select count(*) into v_pending from public.financial_journal_entries
   where shop_id=p_shop_id and entry_date between v_period.start_date and v_period.end_date and status in ('draft','submitted');
   if v_pending>0 then raise exception 'Resolve all draft and submitted financial entries before closing this period'; end if;
+  select count(*) into v_pending_corrections from public.financial_correction_requests
+    where shop_id=p_shop_id and status='pending' and created_at::date<=v_period.end_date;
+  if v_pending_corrections>0 then raise exception 'Resolve all pending financial correction requests before closing this period'; end if;
+  select count(*) into v_open_sessions from public.financial_cash_sessions
+    where shop_id=p_shop_id and status='open' and opened_at::date<=v_period.end_date;
+  if v_open_sessions>0 then raise exception 'Close and reconcile all cash sessions before closing this period'; end if;
   select coalesce(sum(l.debit_ugx),0),coalesce(sum(l.credit_ugx),0) into v_debits,v_credits
   from public.financial_journal_lines l join public.financial_journal_entries e on e.id=l.journal_entry_id and e.shop_id=l.shop_id
   where l.shop_id=p_shop_id and e.entry_date<=v_period.end_date and e.status='posted';
@@ -689,20 +698,28 @@ as $function$
 declare
   v_entry public.financial_journal_entries%rowtype;
   v_window integer;
+  v_event text;
 begin
   if auth.uid() is null or not public.has_shop_role(p_shop_id,array['owner','manager','accountant']::text[]) then
-    raise exception 'You do not have permission to withdraw a financial entry';
+    raise exception 'You do not have permission to reopen a financial entry';
   end if;
   select * into v_entry from public.financial_journal_entries
     where id=p_entry_id and shop_id=p_shop_id for update;
-  if not found or v_entry.status<>'submitted' then raise exception 'Only submitted entries can be withdrawn'; end if;
-  if v_entry.created_by<>auth.uid() and not public.has_shop_role(p_shop_id,array['owner','manager']::text[]) then
-    raise exception 'Only the submitter, Owner or Manager can withdraw this entry';
+  if not found or v_entry.status not in ('submitted','rejected') then
+    raise exception 'Only submitted or rejected entries can be reopened';
   end if;
-  select correction_window_hours into v_window from public.shop_finance_settings where shop_id=p_shop_id;
-  v_window:=coalesce(v_window,24);
-  if now()>v_entry.submitted_at + make_interval(hours=>v_window) then
-    raise exception 'The correction window has expired. Submit a correction request for approval instead';
+  if v_entry.created_by<>auth.uid() and not public.has_shop_role(p_shop_id,array['owner','manager']::text[]) then
+    raise exception 'Only the submitter, Owner or Manager can reopen this entry';
+  end if;
+  if v_entry.status='submitted' then
+    select correction_window_hours into v_window from public.shop_finance_settings where shop_id=p_shop_id;
+    v_window:=coalesce(v_window,24);
+    if now()>v_entry.submitted_at + make_interval(hours=>v_window) then
+      raise exception 'The correction window has expired. Request an authorized correction instead';
+    end if;
+    v_event:='submission_withdrawn';
+  else
+    v_event:='rejected_entry_reopened';
   end if;
   if exists(select 1 from public.financial_periods p where p.shop_id=p_shop_id and p.status='closed'
     and v_entry.entry_date between p.start_date and p.end_date) then
@@ -712,9 +729,9 @@ begin
     reviewed_by=null,reviewed_at=null,review_notes=null,updated_at=now()
   where id=p_entry_id and shop_id=p_shop_id;
   insert into public.financial_audit_events(shop_id,target_type,target_id,event_type,before_data,after_data,reason,actor_user_id)
-  values(p_shop_id,'journal_entry',p_entry_id,'submission_withdrawn',
-    jsonb_build_object('status','submitted'),jsonb_build_object('status','draft'),
-    'Withdrawn for correction inside the configured correction window',auth.uid());
+  values(p_shop_id,'journal_entry',p_entry_id,v_event,
+    jsonb_build_object('status',v_entry.status),jsonb_build_object('status','draft'),
+    'Reopened for correction',auth.uid());
   return jsonb_build_object('success',true,'status','draft');
 end;
 $function$;
