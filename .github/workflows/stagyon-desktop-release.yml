@@ -34,8 +34,10 @@ jobs:
         env:
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          VITE_SUPABASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && vars.STAGYON_STABLE_SUPABASE_URL || vars.STAGYON_BETA_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && vars.STAGYON_STABLE_SUPABASE_PUBLISHABLE_KEY || vars.STAGYON_BETA_SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          if [ -n "$TAURI_UPDATER_PUBLIC_KEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+          if [ -n "$TAURI_UPDATER_PUBLIC_KEY" ] && [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$VITE_SUPABASE_URL" ] && [ -n "$VITE_SUPABASE_PUBLISHABLE_KEY" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -68,6 +70,8 @@ jobs:
       APPLE_SIGNING_IDENTITY: "-"
       VITE_STAGYON_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
       VITE_STAGYON_UPDATER_ENABLED: "true"
+      VITE_SUPABASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && vars.STAGYON_STABLE_SUPABASE_URL || vars.STAGYON_BETA_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && vars.STAGYON_STABLE_SUPABASE_PUBLISHABLE_KEY || vars.STAGYON_BETA_SUPABASE_PUBLISHABLE_KEY }}
 
     steps:
       - name: Check out source
@@ -112,6 +116,8 @@ jobs:
           APPLE_SIGNING_IDENTITY: "-"
           VITE_STAGYON_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
           VITE_STAGYON_UPDATER_ENABLED: "true"
+          VITE_SUPABASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && vars.STAGYON_STABLE_SUPABASE_URL || vars.STAGYON_BETA_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && vars.STAGYON_STABLE_SUPABASE_PUBLISHABLE_KEY || vars.STAGYON_BETA_SUPABASE_PUBLISHABLE_KEY }}
         with:
           projectPath: .
           tagName: stagyon-${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
@@ -137,4 +143,4 @@ jobs:
     steps:
       - name: Explain why the desktop release was skipped
         run: |
-          echo "::notice::Desktop release skipped. Add TAURI_UPDATER_PUBLIC_KEY as a repository variable and TAURI_SIGNING_PRIVATE_KEY as a repository secret. See DESKTOP_UPDATES.md."
+          echo "::notice::Desktop release skipped. Add the Tauri signing variable/secret and separate Beta/Stable Supabase URL and publishable-key repository variables. See DESKTOP_UPDATES.md."
