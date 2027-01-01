@@ -21,7 +21,7 @@ function Field({ label, children }) { return <label className="fw-field"><span>{
 export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
   const canApprove = role === 'owner' || role === 'manager'
   const [page, setPage] = useState('Overview')
-  const [data, setData] = useState({ accounts:[], entries:[], lines:[], periods:[], corrections:[], sessions:[], documents:[], expenses:[], payroll:[], settings:null })
+  const [data, setData] = useState({ accounts:[], entries:[], lines:[], periods:[], corrections:[], sessions:[], documents:[], expenses:[], payroll:[], settings:null, sourceHealth:null, receivables:[], supplierInvoices:[] })
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -70,6 +70,9 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         supabase.from('business_expenses').select('id,expense_number,category,description,amount,expense_date,status,paid_at').eq('shop_id',shopId).order('expense_date',{ascending:false}).limit(500),
         supabase.from('payroll_records').select('id,payroll_number,pay_period_start,pay_period_end,net_salary,status').eq('shop_id',shopId).order('pay_period_end',{ascending:false}).limit(500),
         supabase.from('shop_finance_settings').select('*').eq('shop_id',shopId).maybeSingle(),
+        supabase.rpc('get_financial_source_health',{ p_shop_id:shopId }),
+        supabase.from('sales').select('id,sale_number,customer_name,customer_phone,total_ugx,amount_paid_ugx,status,created_at,completed_at').eq('shop_id',shopId).in('status',['completed','partially_paid']).order('created_at',{ascending:false}).limit(500),
+        supabase.from('supplier_invoices').select('id,invoice_number,supplier_id,invoice_date,due_date,total_amount,amount_paid,status,suppliers(company_name)').eq('shop_id',shopId).order('invoice_date',{ascending:false}).limit(500),
       ])
       const failure = results.find((result) => result.error)
       if (failure) throw failure.error
@@ -78,6 +81,9 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         periods:results[3].data || [], corrections:results[4].data || [], sessions:results[5].data || [],
         documents:results[6].data || [], expenses:results[7].data || [], payroll:results[8].data || [],
         settings:results[9].data || null,
+        sourceHealth:results[10].data || null,
+        receivables:results[11].data || [],
+        supplierInvoices:results[12].data || [],
       })
     } catch (loadError) {
       setError(loadError.message || 'Could not load the Finance Centre.')
@@ -131,6 +137,9 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
   const openingEntry = data.entries.find((entry) => entry.source_type === 'opening_balance')
   const pendingEntries = data.entries.filter((entry) => entry.status === 'submitted')
   const pendingCorrections = data.corrections.filter((item) => item.status === 'pending')
+  const sourceHealth = data.sourceHealth || {}
+  const outstandingSales = data.receivables.filter((sale) => !['cancelled','refunded'].includes(sale.status) && Number(sale.total_ugx || 0) > Number(sale.amount_paid_ugx || 0))
+  const outstandingInvoices = data.supplierInvoices.filter((invoice) => !['cancelled','draft','paid'].includes(invoice.status) && Number(invoice.total_amount || 0) > Number(invoice.amount_paid || 0))
   const cashAccounts = data.accounts.filter((account) => account.is_cash_account)
   const selectableAccounts = data.accounts.filter((account) => account.is_active)
   const accountName = (id) => data.accounts.find((account) => account.id === id)?.name || 'Unknown account'
@@ -580,9 +589,9 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     {notice && <div className="fw-notice" role="status"><span>{notice}</span><button onClick={() => setNotice('')}>×</button></div>}
 
     {page === 'Overview' && <div className="fw-page">
-      <div className="fw-notice fw-notice-warning">
-        <span>Ledger coverage is being established. These figures include approved entries in the Finance ledger. Existing POS sales, stock movements, supplier invoices, expense approvals and payroll records are not yet posted here automatically, so do not treat this page as the complete business position until those connections and opening balances are completed.</span>
-      </div>
+      {(sourceHealth.opening_balance_status !== 'posted' || Number(sourceHealth.unposted_sales || 0) > 0 || Number(sourceHealth.unposted_payments || 0) > 0 || Number(sourceHealth.sale_item_lines_missing_cost || 0) > 0) && <div className="fw-notice fw-notice-warning">
+        <span>Financial setup needs attention. Opening position: {statusLabel(sourceHealth.opening_balance_status || 'not_started')}. Unposted sales: {Number(sourceHealth.unposted_sales || 0)}. Unposted customer payments: {Number(sourceHealth.unposted_payments || 0)}. Sale lines without recorded purchase cost: {Number(sourceHealth.sale_item_lines_missing_cost || 0)} of {Number(sourceHealth.sale_item_lines || 0)}. Profit margins remain provisional until missing stock costs are reconciled.</span>
+      </div>}
       <div className="fw-section-heading"><div><h3>Business financial position</h3><p>Figures are calculated from posted journal entries only.</p></div><Status value="posted"/></div>
       <div className="fw-metrics">
         <Metric label="Available money" value={totals.cash} note="Cash, bank and mobile money" tone={totals.cash > 0 ? 'green' : 'red'}/>
@@ -596,6 +605,13 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         <Metric label="Gross profit margin" value={totals.grossMargin.toFixed(1) + '%'} note={'Gross profit ' + money(totals.grossProfit)} tone={totals.grossMargin >= 25 ? 'green' : totals.grossMargin > 0 ? 'orange' : 'red'}/>
         <Metric label="Net profit margin" value={totals.netMargin.toFixed(1) + '%'} note={'Net profit ' + money(totals.netProfit)} tone={totals.netMargin > 10 ? 'green' : totals.netMargin > 0 ? 'orange' : 'red'}/>
       </div>
+      <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Ledger integration health</h3><p>Automatic postings from approved POS and finance source records.</p></div><Status value={Number(sourceHealth.unposted_sales || 0) + Number(sourceHealth.unposted_payments || 0) === 0 ? 'posted' : 'pending'}/></div>
+        <div className="fw-check-row"><span>Completed and partially paid sales</span><b className="fw-blue">{Number(sourceHealth.completed_sales || 0)}</b></div>
+        <div className="fw-check-row"><span>Customer payments posted</span><b className={Number(sourceHealth.unposted_payments || 0) === 0 ? 'fw-green' : 'fw-orange'}>{Number(sourceHealth.confirmed_payments || 0) - Number(sourceHealth.unposted_payments || 0)} / {Number(sourceHealth.confirmed_payments || 0)}</b></div>
+        <div className="fw-check-row"><span>Sales without a ledger posting</span><b className={Number(sourceHealth.unposted_sales || 0) === 0 ? 'fw-green' : 'fw-red'}>{Number(sourceHealth.unposted_sales || 0)}</b></div>
+        <div className="fw-check-row"><span>Sale lines missing purchase cost</span><b className={Number(sourceHealth.sale_item_lines_missing_cost || 0) === 0 ? 'fw-green' : 'fw-orange'}>{Number(sourceHealth.sale_item_lines_missing_cost || 0)} / {Number(sourceHealth.sale_item_lines || 0)}</b></div>
+        <div className="fw-check-row"><span>Opening position</span><Status value={sourceHealth.opening_balance_status || 'draft'}/></div>
+      </section>
       <div className="fw-columns">
         <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Account balances</h3><p>Current posted balances by account.</p></div><button onClick={() => setPage('Accounts & Cash')}>View accounts</button></div>
           {accountBalances.filter((a) => a.balance !== 0).slice(0,7).map((a) => <div className="fw-list-row" key={a.id}><div><strong>{a.name}</strong><small>{a.code} · {a.account_type}</small></div><b className={a.balance < 0 ? 'fw-red' : 'fw-green'}>{money(a.balance)}</b></div>)}
@@ -670,13 +686,23 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         <Metric label="Payroll payable" value={accountBalances.filter((a) => a.account_subtype === 'payroll_payable').reduce((s,a) => s + a.balance,0)} tone="red"/>
         <Metric label="Other current liabilities" value={accountBalances.filter((a) => a.account_subtype === 'other_current').reduce((s,a) => s + a.balance,0)} tone="neutral"/>
       </div>
-      <section className="fw-panel"><h3>Control accounts</h3><p className="fw-muted">These balances come from posted journal entries. Customer-level and supplier-level ageing should be reconciled against the Sales and Supplier Accounts registers.</p>
+      <section className="fw-panel"><h3>Customer receivables</h3><p className="fw-muted">Unpaid balances from completed and partially paid sales.</p>
+        {outstandingSales.length ? <div className="fw-table-wrap"><table className="fw-table"><thead><tr><th>Sale</th><th>Customer</th><th>Date</th><th>Sale value</th><th>Paid</th><th>Outstanding</th></tr></thead><tbody>
+          {outstandingSales.map((sale) => <tr key={sale.id}><td><strong>{sale.sale_number}</strong></td><td>{sale.customer_name || sale.customer_phone || 'Walk-in customer'}</td><td>{dateLabel(sale.completed_at || sale.created_at)}</td><td>{money(sale.total_ugx)}</td><td>{money(sale.amount_paid_ugx)}</td><td className="fw-orange">{money(Math.max(0,Number(sale.total_ugx || 0)-Number(sale.amount_paid_ugx || 0)))}</td></tr>)}
+        </tbody></table></div> : <div className="fw-empty">No outstanding customer balances.</div>}
+      </section>
+      <section className="fw-panel"><h3>Supplier payables</h3><p className="fw-muted">Outstanding amounts from supplier invoices.</p>
+        {outstandingInvoices.length ? <div className="fw-table-wrap"><table className="fw-table"><thead><tr><th>Invoice</th><th>Supplier</th><th>Invoice date</th><th>Due date</th><th>Invoice value</th><th>Outstanding</th></tr></thead><tbody>
+          {outstandingInvoices.map((invoice) => <tr key={invoice.id}><td><strong>{invoice.invoice_number}</strong></td><td>{invoice.suppliers?.company_name || 'Supplier'}</td><td>{dateLabel(invoice.invoice_date)}</td><td>{dateLabel(invoice.due_date)}</td><td>{money(invoice.total_amount)}</td><td className="fw-orange">{money(Math.max(0,Number(invoice.total_amount || 0)-Number(invoice.amount_paid || 0)))}</td></tr>)}
+        </tbody></table></div> : <div className="fw-empty">No outstanding supplier invoices.</div>}
+      </section>
+      <section className="fw-panel"><h3>Control accounts</h3><p className="fw-muted">These balances come from posted journal entries. Use the Sales and Supplier Accounts registers for source documents and payment histories.</p>
         {accountBalances.filter((a) => ['receivables','payables','payroll_payable','other_current','loans'].includes(a.account_subtype)).map((a) => <div className="fw-list-row" key={a.id}><div><strong>{a.name}</strong><small>{a.code} · {a.is_current ? 'Current' : 'Long-term'}</small></div><b>{money(a.balance)}</b></div>)}
       </section>
     </div>}
 
     {page === 'Expenses & Payroll' && <div className="fw-page">
-      <div className="fw-section-heading"><div><h3>Expenses and payroll control</h3><p>Existing operational registers alongside the new accounting ledger.</p></div></div>
+      <div className="fw-section-heading"><div><h3>Expenses and payroll control</h3><p>Existing operational records feed the accounting ledger after approval, confirmation or payment.</p></div></div>
       <div className="fw-metrics">
         <Metric label="Expenses awaiting approval" value={data.expenses.filter((x) => x.status === 'pending_approval').reduce((s,x) => s + Number(x.amount || 0),0)} tone="orange"/>
         <Metric label="Approved expenses unpaid" value={data.expenses.filter((x) => x.status === 'approved').reduce((s,x) => s + Number(x.amount || 0),0)} tone="red"/>
@@ -686,7 +712,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       <section className="fw-panel"><h3>Existing workflows</h3>
         <div className="fw-link-row"><div><strong>Expenses</strong><small>Submit, approve and pay operational expenses.</small></div><span>{data.expenses.length} records</span></div>
         <div className="fw-link-row"><div><strong>Payroll</strong><small>Prepare salary records, review and record partial payments.</small></div><span>{data.payroll.length} records</span></div>
-        <p className="fw-muted">These operational totals are shown separately and are not added to general ledger statements until source-module posting is connected.</p>
+        <p className="fw-muted">Approved expenses, payroll obligations and completed payments are posted automatically to the general ledger. Pending and rejected records do not affect profit or cash balances.</p>
       </section>
     </div>}
 
@@ -700,16 +726,16 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
           {openingEntry?.status === 'draft' && <div className="fw-notice fw-notice-warning">This opening position is a draft. You can correct all figures before resubmitting.</div>}
           <Field label="Opening date"><input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)}/></Field>
           <h4>Assets</h4><div className="fw-form-grid fw-opening-grid">
-            { [['1000','Cash on hand'],['1010','Bank balances'],['1020','Mobile money'],['1100','Customer receivables'],['1200','Inventory at purchase cost'],['1300','Prepayments'],['1500','Equipment and fixtures']].map(([code,label]) =>
+            { [['1000','Cash on hand'],['1010','Bank balances'],['1020','Mobile money'],['1090','Unallocated payment clearing'],['1100','Customer receivables'],['1200','Inventory at purchase cost'],['1300','Prepayments'],['1500','Equipment and fixtures']].map(([code,label]) =>
               <Field key={code} label={label + ' (UGX)'}><input type="number" min="0" step="1" value={openingInputs[code] || ''} onChange={(e) => setOpeningInputs((current) => ({...current,[code]:e.target.value}))} placeholder="0"/></Field>)}
           </div>
           <h4>Liabilities</h4><div className="fw-form-grid fw-opening-grid">
-            { [['2000','Supplier debts'],['2100','Unpaid salaries'],['2200','Other current debts'],['2300','Business loans']].map(([code,label]) =>
+            { [['2000','Supplier debts'],['2050','Goods received, not invoiced'],['2100','Unpaid salaries'],['2200','Other current debts'],['2300','Business loans'],['2400','Sales tax payable']].map(([code,label]) =>
               <Field key={code} label={label + ' (UGX)'}><input type="number" min="0" step="1" value={openingInputs[code] || ''} onChange={(e) => setOpeningInputs((current) => ({...current,[code]:e.target.value}))} placeholder="0"/></Field>)}
           </div>
           <div className="fw-opening-equity"><span>Calculated opening owner's capital</span><strong>{money(
-            ['1000','1010','1020','1100','1200','1300','1500'].reduce((sum,code) => sum + Number(openingInputs[code] || 0),0)
-            - ['2000','2100','2200','2300'].reduce((sum,code) => sum + Number(openingInputs[code] || 0),0)
+            ['1000','1010','1020','1090','1100','1200','1300','1500'].reduce((sum,code) => sum + Number(openingInputs[code] || 0),0)
+            - ['2000','2050','2100','2200','2300','2400'].reduce((sum,code) => sum + Number(openingInputs[code] || 0),0)
           )}</strong></div>
           <p className="fw-muted">The system balances assets against liabilities and owner's capital. Submission sends the opening position to an Owner or Manager for approval.</p>
           <button className="fw-button fw-button-primary" disabled={busy} onClick={saveOpeningBalances}>{openingEntry ? 'Save corrections and resubmit' : 'Submit opening balances for approval'}</button>
@@ -773,7 +799,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
           <Metric label="Current ratio" value={currentLiabilities > 0 ? (currentAssets / currentLiabilities).toFixed(2) + 'x' : 'N/A'} tone={currentAssets >= currentLiabilities ? 'green' : 'red'}/>
         </div>
       </section>}
-      <p className="fw-muted">Statements include posted entries in the new ledger. Existing Sales, Stock, Supplier, Expenses and Payroll workflows still need automated source posting before their historical totals appear here.</p>
+      <p className="fw-muted">Sales, confirmed customer payments, goods received, supplier invoices and payments, approved expenses, payroll and returns post automatically into the ledger. Enter and approve the opening financial position before treating the Balance Sheet as complete. Profit margins remain provisional when stock purchase costs are missing.</p>
     </div>}
 
     {page === 'Period Closing' && <div className="fw-page">
