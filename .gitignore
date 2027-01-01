@@ -6,3 +6,5 @@ dist/
 *.log
 .DS_Store
 supabase/.temp/
+# Tauri desktop build artifacts
+/src-tauri/target/
