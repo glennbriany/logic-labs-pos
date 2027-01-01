@@ -766,7 +766,7 @@ form input:focus {
 
 }
 
-/\* Stagyon POS dashboard \*/
+/* Stagyon POS dashboard */
 
 .pos-app {
 
@@ -1100,7 +1100,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 }
 
-/\* Receive stock workflow \*/
+/* Receive stock workflow */
 
 .receive-guidance { display:flex; flex-direction:column; gap:5px; padding:14px 16px; margin:4px 0 22px; border:1px solid #dce8f8; border-radius:9px; background:#f4f8ff; color:#526987; font-size:12px; line-height:1.6; }
 
@@ -1148,7 +1148,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 .receive-success { margin:12px 0; line-height:1.6; }
 
-/\* Stock management \*/
+/* Stock management */
 
 .stock-management-toolbar {
 
@@ -1244,7 +1244,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 }
 
-/\* Serialized stock adjustment workflow \*/
+/* Serialized stock adjustment workflow */
 
 .stock-adjust-button {
 
@@ -1348,7 +1348,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 }
 
-/\* Quantity-based stock receiving \*/
+/* Quantity-based stock receiving */
 
 .quantity-receive-help { color: #748197; font-size: 11px; line-height: 1.6; }
 
@@ -1356,7 +1356,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 .receive-form select { min-height: 44px; }
 
-/\* Point of sale checkout \*/
+/* Point of sale checkout */
 
 .pos-checkout-layout {
 
@@ -1636,7 +1636,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 }
 
-/\* Sale details and receipt \*/
+/* Sale details and receipt */
 
 .clickable-sale-row {
 
@@ -2126,7 +2126,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 }
 
-/\* Sales reports \*/
+/* Sales reports */
 
 .reports-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:4px 0 20px; }
 
@@ -2164,7 +2164,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 @media (max-width:600px) { .reports-toolbar { align-items:flex-start; flex-direction:column; } .reports-toolbar select { width:100%; } .revenue-chart { gap:4px; } }
 
-/\* Reports period and date filters \*/
+/* Reports period and date filters */
 
 .report-filters {
 
@@ -2242,13 +2242,13 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 @media (max-width:600px) { .report-filters { width:100%; align-items:stretch; flex-direction:column; } .report-filters input, .report-filters select, .report-export-button { width:100%; } }
 
-/\* PDF report export button \*/
+/* PDF report export button */
 
 .report-export-pdf { background: #102a56; }
 
 .report-export-pdf:hover { background: #0b2043; }
 
-/\* Customer management \*/
+/* Customer management */
 
 .customers-page { display:flex; flex-direction:column; gap:20px; }
 
@@ -2294,7 +2294,7 @@ button.quick-action:hover { border-color: #9dc6fa; background: #fbfdff; }
 
 }
 
-/\* Stagyon POS layout reinforcement \*/
+/* Stagyon POS layout reinforcement */
 
 html, body, #root {
 
