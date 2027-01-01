@@ -52,6 +52,7 @@
 .fw-metric small { color:var(--fw-muted); font-size:9px; line-height:1.45; }
 .fw-tone-green { border-top-color:var(--fw-green); background:linear-gradient(180deg,#f5fcf7 0%,#fff 48%); }
 .fw-tone-green strong,.fw-green { color:var(--fw-green)!important; }
+.fw-blue { color:var(--fw-blue)!important; }
 .fw-tone-red { border-top-color:var(--fw-red); background:linear-gradient(180deg,#fff7f7 0%,#fff 48%); }
 .fw-tone-red strong,.fw-red { color:var(--fw-red)!important; }
 .fw-tone-orange { border-top-color:var(--fw-orange); background:linear-gradient(180deg,#fffaf1 0%,#fff 48%); }
