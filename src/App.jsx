@@ -4,6 +4,8 @@ import { supabase } from './lib/supabase'
 import ErpModules from './ErpModules'
 import FinancialDashboard from './FinancialDashboard'
 import FinanceWorkspace from './FinanceWorkspace'
+import ShopAdminWorkspace from './ShopAdminWorkspace'
+import StocktakeWorkspace from './StocktakeWorkspace'
 import './App.css'
 
 const formatUGX = (amount) => {
@@ -1192,6 +1194,17 @@ export default function App() {
       cancelled = true
     }
   }, [staff?.shopId, activeTab, inventoryRefresh])
+
+  useEffect(() => {
+    if (!staff?.shopId) return
+    let active = true
+    supabase.from('shops').select('default_tax_rate').eq('id', staff.shopId).maybeSingle()
+      .then(({ data, error }) => {
+        if (!active || error || !data) return
+        setTaxRate(String(data.default_tax_rate ?? 0))
+      })
+    return () => { active = false }
+  }, [staff?.shopId])
 
   useEffect(() => {
     if (!staff?.shopId || activeTab !== 'Overview') return
@@ -3023,7 +3036,7 @@ export default function App() {
             {[
               { title: 'Overview', items: [['Overview', '▦', true]] },
               { title: 'Retail', items: [['Point of sale', '＋', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', '↗', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', '○', ['owner', 'manager'].includes(staff.role)]] },
-              { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory]] },
+              { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory], ['Product Editor', '✎', ['owner','manager'].includes(staff.role)], ['Cost Reconciliation', '¤', ['owner','manager','accountant'].includes(staff.role)], ['Stock Taking', '▦', ['owner','manager','accountant','technician'].includes(staff.role)]] },
               { title: 'Procurement', items: [['Suppliers', '♧', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Purchase Orders', '▣', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
               { title: 'Finance', items: [['Payments', '¤', canManagePayments], ['Supplier Accounts', '▤', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Expenses', '−', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payroll', '▦', isOwnerOrManager], ['Finance Centre', '◈', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
               { title: 'Documents', items: [['Documents', '▧', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)]] },
@@ -3067,7 +3080,7 @@ export default function App() {
               )
             })}
             {navSearch.trim() && ![
-              ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Suppliers', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Purchase Orders', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payments', canManagePayments], ['Supplier Accounts', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Expenses', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payroll', isOwnerOrManager], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
+              ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Product Editor', ['owner','manager'].includes(staff.role)], ['Cost Reconciliation', ['owner','manager','accountant'].includes(staff.role)], ['Stock Taking', ['owner','manager','accountant','technician'].includes(staff.role)], ['Suppliers', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Purchase Orders', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payments', canManagePayments], ['Supplier Accounts', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Expenses', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payroll', isOwnerOrManager], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
             ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}
           </nav>
 
@@ -5080,6 +5093,9 @@ export default function App() {
                   <p>Your available pages and actions follow your assigned shop role. An Owner or Manager handles employee access and shop-wide operational settings.</p>
                   <p>For account security, use a unique password and sign out on shared devices.</p>
                 </div>
+                <div className="settings-admin-editor">
+                  <ShopAdminWorkspace shopId={staff.shopId} role={staff.role} initialTab="settings" />
+                </div>
               </section>
             )}
 
@@ -5110,6 +5126,15 @@ export default function App() {
               <FinancialDashboard shopId={staff.shopId} mode="analysis" showPayroll={isOwnerOrManager} />
             )}
 
+            {activeTab === 'Product Editor' && (
+              <ShopAdminWorkspace shopId={staff.shopId} role={staff.role} initialTab="products" />
+            )}
+            {activeTab === 'Cost Reconciliation' && (
+              <ShopAdminWorkspace shopId={staff.shopId} role={staff.role} initialTab="costs" />
+            )}
+            {activeTab === 'Stock Taking' && (
+              <StocktakeWorkspace shopId={staff.shopId} role={staff.role} />
+            )}
             {activeTab === 'Finance Centre' && (
               <FinanceWorkspace shopId={staff.shopId} role={staff.role} />
             )}
