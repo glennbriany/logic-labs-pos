@@ -160,3 +160,16 @@
   .fw-metrics,.fw-metrics-three { grid-template-columns:1fr; }
   .fw-close-cash { width:100%; }
 }
+
+
+@media print {
+  body { background:#fff !important; }
+  .fw-print-hide,.fw-nav,.fw-header-actions,.fw-button,.fw-row-actions,.fw-form-actions { display:none !important; }
+  .finance-workspace { margin:0; color:#111 !important; }
+  .fw-panel,.fw-metric { break-inside:avoid; box-shadow:none !important; }
+  .fw-panel { border-color:#cbd1d9 !important; }
+  .fw-table-wrap { overflow:visible; }
+  .fw-table { min-width:0; }
+  .fw-table th,.fw-table td { color:#111 !important; }
+  .fw-status { border:1px solid #cbd1d9; }
+}
