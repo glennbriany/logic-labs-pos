@@ -128,7 +128,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     }
   }, [accountBalances])
 
-  const openingEntry = data.entries.find((entry) => entry.source_type === 'opening_balance' && entry.status !== 'rejected')
+  const openingEntry = data.entries.find((entry) => entry.source_type === 'opening_balance')
   const pendingEntries = data.entries.filter((entry) => entry.status === 'submitted')
   const pendingCorrections = data.corrections.filter((item) => item.status === 'pending')
   const cashAccounts = data.accounts.filter((account) => account.is_cash_account)
@@ -136,6 +136,20 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
   const accountName = (id) => data.accounts.find((account) => account.id === id)?.name || 'Unknown account'
   const accountCode = (code) => data.accounts.find((account) => account.code === code)
   const amountForEntry = (entry) => (linesByEntry.get(entry?.id) || []).reduce((sum,line) => sum + Number(line.debit_ugx || 0),0)
+
+  useEffect(() => {
+    if (!openingEntry || !['draft','rejected'].includes(openingEntry.status)) return
+    const values = {}
+    ;(linesByEntry.get(openingEntry.id) || []).forEach((line) => {
+      const account = data.accounts.find((item) => item.id === line.account_id)
+      if (account && account.code !== '3000') {
+        const amount = Number(line.debit_ugx || line.credit_ugx || 0)
+        values[account.code] = String(amount)
+      }
+    })
+    setOpeningInputs(values)
+    setOpeningDate(openingEntry.entry_date || today())
+  }, [openingEntry?.id, openingEntry?.status, data.lines, data.accounts])
 
   function defaultForm(type = 'income') {
     const cash = accountCode('1000') || cashAccounts[0]
@@ -329,7 +343,10 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
   }
 
   async function saveOpeningBalances() {
-    if (openingEntry) { setNotice('An opening balance entry already exists. Use the correction process to change an approved opening position.'); return }
+    if (openingEntry && !['draft','rejected'].includes(openingEntry.status)) {
+      setNotice('The opening balance is already submitted or posted. Withdraw a pending submission within its correction window or request an authorized correction after posting.')
+      return
+    }
     const lines = []
     let assets = 0
     let liabilities = 0
@@ -355,22 +372,44 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     if (netCapital < 0 && capital) lines.push({ shop_id:shopId,account_id:capital.id,line_number:lines.length + 1,description:'Opening deficit',debit_ugx:Math.abs(netCapital),credit_ugx:0 })
     const debits = lines.reduce((sum,line) => sum + line.debit_ugx,0)
     const credits = lines.reduce((sum,line) => sum + line.credit_ugx,0)
-    if (lines.length < 2 || debits <= 0 || debits !== credits) { setNotice('Enter opening assets and/or liabilities. The opening position must contain at least two balanced lines.'); return }
+    if (lines.length < 2 || debits <= 0 || debits !== credits) {
+      setNotice('Enter opening assets and/or liabilities. The opening position must contain at least two balanced lines.')
+      return
+    }
     setBusy(true)
     try {
-      const entry = await supabase.from('financial_journal_entries').insert({
-        shop_id:shopId,entry_date:openingDate,source_type:'opening_balance',
-        memo:'Opening financial position as at ' + openingDate,reference:'OPENING BALANCE',status:'draft',
-      }).select('id').single()
-      if (entry.error) throw entry.error
-      const inserted = await supabase.from('financial_journal_lines').insert(lines.map((line) => ({ ...line,journal_entry_id:entry.data.id })))
-      if (inserted.error) throw inserted.error
-      const submitted = await supabase.rpc('submit_financial_entry',{ p_shop_id:shopId,p_entry_id:entry.data.id })
+      let entryId = openingEntry?.id
+      if (openingEntry?.status === 'rejected') {
+        const reopened = await supabase.rpc('withdraw_financial_entry',{ p_shop_id:shopId,p_entry_id:openingEntry.id })
+        if (reopened.error) throw reopened.error
+      }
+      if (entryId) {
+        const updated = await supabase.from('financial_journal_entries').update({
+          entry_date:openingDate,memo:'Opening financial position as at ' + openingDate,
+          reference:'OPENING BALANCE',status:'draft',
+        }).eq('id',entryId).eq('shop_id',shopId).select('id').single()
+        if (updated.error) throw updated.error
+        const removed = await supabase.from('financial_journal_lines').delete()
+          .eq('journal_entry_id',entryId).eq('shop_id',shopId)
+        if (removed.error) throw removed.error
+      } else {
+        const inserted = await supabase.from('financial_journal_entries').insert({
+          shop_id:shopId,entry_date:openingDate,source_type:'opening_balance',
+          memo:'Opening financial position as at ' + openingDate,reference:'OPENING BALANCE',status:'draft',
+        }).select('id').single()
+        if (inserted.error) throw inserted.error
+        entryId = inserted.data.id
+      }
+      const insertedLines = await supabase.from('financial_journal_lines').insert(lines.map((line) => ({ ...line,journal_entry_id:entryId })))
+      if (insertedLines.error) throw insertedLines.error
+      const submitted = await supabase.rpc('submit_financial_entry',{ p_shop_id:shopId,p_entry_id:entryId })
       if (submitted.error) throw submitted.error
       setNotice('Opening balances submitted for review. Calculated opening capital: ' + money(netCapital))
       await loadData()
-    } catch (actionError) { setNotice(actionError.message || 'Opening balances could not be saved.') }
-    finally { setBusy(false) }
+    } catch (actionError) {
+      setNotice(actionError.message || 'Opening balances could not be saved.')
+      await loadData()
+    } finally { setBusy(false) }
   }
 
   async function openCashSession() {
@@ -640,23 +679,27 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     {page === 'Capital & Opening Balances' && <div className="fw-page">
       <div className="fw-section-heading"><div><h3>Capital and opening position</h3><p>Record what the business owned and owed when accounting starts.</p></div><Status value={openingEntry?.status || 'draft'}/></div>
       <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Opening financial position</h3><p>Enter balances at cost or outstanding amount as at the opening date.</p></div></div>
-        {openingEntry ? <div className="fw-notice fw-notice-warning">An opening balance record already exists: {openingEntry.entry_number}. Status: {statusLabel(openingEntry.status)}. Changes to an approved opening position require an authorized correction.</div> : <>
+        {openingEntry && !['draft','rejected'].includes(openingEntry.status) ? <div className="fw-notice fw-notice-warning">
+          Opening balance record {openingEntry.entry_number} is {statusLabel(openingEntry.status).toLowerCase()}. {openingEntry.status === 'submitted' ? 'It is waiting for an Owner or Manager to review.' : 'To change a posted opening position, submit an authorized correction request from Transactions.'}
+        </div> : <>
+          {openingEntry?.status === 'rejected' && <div className="fw-notice fw-notice-warning">The previous opening position was rejected. Correct the figures below and resubmit for independent approval.</div>}
+          {openingEntry?.status === 'draft' && <div className="fw-notice fw-notice-warning">This opening position is a draft. You can correct all figures before resubmitting.</div>}
           <Field label="Opening date"><input type="date" value={openingDate} onChange={(e) => setOpeningDate(e.target.value)}/></Field>
           <h4>Assets</h4><div className="fw-form-grid fw-opening-grid">
             { [['1000','Cash on hand'],['1010','Bank balances'],['1020','Mobile money'],['1100','Customer receivables'],['1200','Inventory at purchase cost'],['1300','Prepayments'],['1500','Equipment and fixtures']].map(([code,label]) =>
-              <Field key={code} label={label + ' (UGX)'}><input type="number" min="0" step="1" value={openingInputs[code] || ''} onChange={(e) => setOpeningInputs((c) => ({...c,[code]:e.target.value}))} placeholder="0"/></Field>)}
+              <Field key={code} label={label + ' (UGX)'}><input type="number" min="0" step="1" value={openingInputs[code] || ''} onChange={(e) => setOpeningInputs((current) => ({...current,[code]:e.target.value}))} placeholder="0"/></Field>)}
           </div>
           <h4>Liabilities</h4><div className="fw-form-grid fw-opening-grid">
             { [['2000','Supplier debts'],['2100','Unpaid salaries'],['2200','Other current debts'],['2300','Business loans']].map(([code,label]) =>
-              <Field key={code} label={label + ' (UGX)'}><input type="number" min="0" step="1" value={openingInputs[code] || ''} onChange={(e) => setOpeningInputs((c) => ({...c,[code]:e.target.value}))} placeholder="0"/></Field>)}
+              <Field key={code} label={label + ' (UGX)'}><input type="number" min="0" step="1" value={openingInputs[code] || ''} onChange={(e) => setOpeningInputs((current) => ({...current,[code]:e.target.value}))} placeholder="0"/></Field>)}
           </div>
           <div className="fw-opening-equity"><span>Calculated opening owner's capital</span><strong>{money(
-            ['1000','1010','1020','1100','1200','1300','1500'].reduce((s,code) => s + Number(openingInputs[code] || 0),0)
-            - ['2000','2100','2200','2300'].reduce((s,code) => s + Number(openingInputs[code] || 0),0)
+            ['1000','1010','1020','1100','1200','1300','1500'].reduce((sum,code) => sum + Number(openingInputs[code] || 0),0)
+            - ['2000','2100','2200','2300'].reduce((sum,code) => sum + Number(openingInputs[code] || 0),0)
           )}</strong></div>
           <p className="fw-muted">The system balances assets against liabilities and owner's capital. Submission sends the opening position to an Owner or Manager for approval.</p>
-          <button className="fw-button fw-button-primary" disabled={busy} onClick={saveOpeningBalances}>Submit opening balances for approval</button>
-        </>}
+          <button className="fw-button fw-button-primary" disabled={busy} onClick={saveOpeningBalances}>{openingEntry ? 'Save corrections and resubmit' : 'Submit opening balances for approval'}</button>
+        </>
       </section>
       <section className="fw-panel"><h3>Capital accounts</h3>
         {accountBalances.filter((a) => a.account_type === 'equity').map((a) => <div className="fw-list-row" key={a.id}><div><strong>{a.name}</strong><small>{a.code}</small></div><b>{money(a.balance)}</b></div>)}
