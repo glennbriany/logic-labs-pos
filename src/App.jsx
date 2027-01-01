@@ -5264,7 +5264,7 @@ export default function App() {
                                 <div>{[...new Set((sale.payments || [])
                                   .map((payment) => String(payment.method || '').replaceAll('_', ' '))
                                   .filter(Boolean))].join(', ') || '—'}</div>
-                                {(sale.payments || []).some((payment) => payment.receipt_number) && <small>Receipts: {[...new Set((sale.payments || []).map((payment) => payment.receipt_number).filter(Boolean))].join(', ')}</small>}
+                                {(sale.payments || []).some((payment) => payment.receipt_number && payment.status === 'confirmed') && <small>Receipts: {[...new Set((sale.payments || []).filter((payment) => payment.status === 'confirmed').map((payment) => payment.receipt_number).filter(Boolean))].join(', ')}</small>}
                               </td>
                               <td className="price-cell">{formatUGX(sale.total_ugx)}</td>
                               <td>{formatUGX(sale.amount_paid_ugx)}</td>
