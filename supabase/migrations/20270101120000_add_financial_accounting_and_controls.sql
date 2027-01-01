@@ -677,3 +677,50 @@ grant execute on function public.review_financial_entry(uuid,uuid,text,text) to 
 grant execute on function public.request_financial_correction(uuid,uuid,date,text,text,jsonb,text) to authenticated;
 grant execute on function public.review_financial_correction(uuid,uuid,text,text) to authenticated;
 grant execute on function public.close_financial_period(uuid,uuid,text) to authenticated;
+
+
+-- Allow the submitter to withdraw a pending entry for edits inside the configured correction window.
+create or replace function private.withdraw_financial_entry(p_shop_id uuid,p_entry_id uuid)
+returns jsonb language plpgsql security definer set search_path=''
+as $function$
+declare
+  v_entry public.financial_journal_entries%rowtype;
+  v_window integer;
+begin
+  if auth.uid() is null or not public.has_shop_role(p_shop_id,array['owner','manager','accountant']::text[]) then
+    raise exception 'You do not have permission to withdraw a financial entry';
+  end if;
+  select * into v_entry from public.financial_journal_entries
+    where id=p_entry_id and shop_id=p_shop_id for update;
+  if not found or v_entry.status<>'submitted' then raise exception 'Only submitted entries can be withdrawn'; end if;
+  if v_entry.created_by<>auth.uid() and not public.has_shop_role(p_shop_id,array['owner','manager']::text[]) then
+    raise exception 'Only the submitter, Owner or Manager can withdraw this entry';
+  end if;
+  select correction_window_hours into v_window from public.shop_finance_settings where shop_id=p_shop_id;
+  v_window:=coalesce(v_window,24);
+  if now()>v_entry.submitted_at + make_interval(hours=>v_window) then
+    raise exception 'The correction window has expired. Submit a correction request for approval instead';
+  end if;
+  if exists(select 1 from public.financial_periods p where p.shop_id=p_shop_id and p.status='closed'
+    and v_entry.entry_date between p.start_date and p.end_date) then
+    raise exception 'This entry belongs to a closed period';
+  end if;
+  update public.financial_journal_entries set status='draft',submitted_by=null,submitted_at=null,
+    reviewed_by=null,reviewed_at=null,review_notes=null,updated_at=now()
+  where id=p_entry_id and shop_id=p_shop_id;
+  insert into public.financial_audit_events(shop_id,target_type,target_id,event_type,before_data,after_data,reason,actor_user_id)
+  values(p_shop_id,'journal_entry',p_entry_id,'submission_withdrawn',
+    jsonb_build_object('status','submitted'),jsonb_build_object('status','draft'),
+    'Withdrawn for correction inside the configured correction window',auth.uid());
+  return jsonb_build_object('success',true,'status','draft');
+end;
+$function$;
+
+create or replace function public.withdraw_financial_entry(p_shop_id uuid,p_entry_id uuid)
+returns jsonb language sql security invoker set search_path=''
+as $function$ select private.withdraw_financial_entry($1,$2); $function$;
+
+revoke all on function private.withdraw_financial_entry(uuid,uuid) from public,anon;
+grant execute on function private.withdraw_financial_entry(uuid,uuid) to authenticated;
+revoke all on function public.withdraw_financial_entry(uuid,uuid) from public,anon;
+grant execute on function public.withdraw_financial_entry(uuid,uuid) to authenticated;
