@@ -79,6 +79,38 @@ export default function App() {
   const [auditLoading, setAuditLoading] = useState(false)
   const [auditError, setAuditError] = useState('')
   const [auditRefresh, setAuditRefresh] = useState(0)
+  const [documentType, setDocumentType] = useState('Quotation')
+  const [documentSales, setDocumentSales] = useState([])
+  const [documentRepairs, setDocumentRepairs] = useState([])
+  const [documentReturns, setDocumentReturns] = useState([])
+  const [documentQuotations, setDocumentQuotations] = useState([])
+  const [documentProducts, setDocumentProducts] = useState([])
+  const [documentCustomers, setDocumentCustomers] = useState([])
+  const [documentShop, setDocumentShop] = useState(null)
+  const [documentsLoading, setDocumentsLoading] = useState(false)
+  const [documentsError, setDocumentsError] = useState('')
+  const [documentSearch, setDocumentSearch] = useState('')
+  const [selectedDocumentRepair, setSelectedDocumentRepair] = useState(null)
+  const [selectedDocumentReturn, setSelectedDocumentReturn] = useState(null)
+  const [selectedDocumentQuotation, setSelectedDocumentQuotation] = useState(null)
+  const [quotationCustomerId, setQuotationCustomerId] = useState('')
+  const [quotationForm, setQuotationForm] = useState({
+    customer_name: '',
+    customer_phone: '',
+    customer_email: '',
+    customer_address: '',
+    valid_until: '',
+    discount: '0',
+    tax_amount: '0',
+    terms_and_conditions: 'Prices are valid until the date shown. Goods remain subject to availability.',
+    notes: '',
+  })
+  const [quotationItems, setQuotationItems] = useState([
+    { product_id: '', description: '', quantity: '1', unit_price: '', discount: '0' },
+  ])
+  const [quotationSaving, setQuotationSaving] = useState(false)
+  const [quotationError, setQuotationError] = useState('')
+  const [quotationMessage, setQuotationMessage] = useState('')
 
   const role = staff?.role || ''
   const isOwnerOrManager = ['owner', 'manager'].includes(role)
@@ -786,6 +818,229 @@ export default function App() {
   useEffect(() => {
     if (activeTab === 'Audit Activity' && staff?.shopId) loadAuditActivity()
   }, [staff?.shopId, activeTab, auditRefresh])
+
+  useEffect(() => {
+    if (!staff?.shopId || activeTab !== 'Documents') return
+    let cancelled = false
+
+    async function loadDocumentSources() {
+      setDocumentsLoading(true)
+      setDocumentsError('')
+      try {
+        const commercialAccess = ['owner', 'manager', 'accountant'].includes(staff.role)
+        const workshopAccess = ['owner', 'manager', 'technician'].includes(staff.role)
+        const requests = [
+          supabase.from('shops')
+            .select('name, legal_name, phone, email, address, city, country, currency')
+            .eq('id', staff.shopId).maybeSingle(),
+          supabase.from('quotations')
+            .select('id, quotation_number, customer_name, customer_phone, customer_email, customer_address, quotation_date, valid_until, subtotal, discount, tax_amount, total_amount, status, terms_and_conditions, notes, created_at')
+            .eq('shop_id', staff.shopId)
+            .order('created_at', { ascending: false }).limit(100),
+          commercialAccess
+            ? supabase.from('sales')
+                .select('id, sale_number, status, subtotal_ugx, discount_ugx, tax_ugx, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name, customer_phone, payments(method, status, amount_ugx, reference, received_at)')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false }).limit(100)
+            : Promise.resolve({ data: [], error: null }),
+          workshopAccess
+            ? supabase.from('repairs')
+                .select('id, repair_number, status, issue_description, diagnosis, repair_work, repair_cost_ugx, final_condition, opened_at, completed_at, created_at, technician_user_id, inventory_units(serial_number, products(title, brand, model, sku))')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false }).limit(100)
+            : Promise.resolve({ data: [], error: null }),
+          commercialAccess
+            ? supabase.from('returns')
+                .select('id, return_number, status, refund_method, refund_amount_ugx, reason, processed_at, created_at, return_items(outcome, quantity, unit_price_ugx, refund_amount_ugx, reason, inventory_units(serial_number, products(title, brand, model)))')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false }).limit(100)
+            : Promise.resolve({ data: [], error: null }),
+          commercialAccess
+            ? supabase.from('products')
+                .select('id, sku, brand, model, title, selling_price_ugx, is_active')
+                .eq('is_active', true).order('title', { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
+          commercialAccess
+            ? supabase.from('customers')
+                .select('id, full_name, phone, email, address')
+                .eq('shop_id', staff.shopId).order('full_name', { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
+        ]
+        const [shopResult, quoteResult, salesResult, repairResult, returnResult, productResult, customerResult] = await Promise.all(requests)
+        const firstError = [shopResult, quoteResult, salesResult, repairResult, returnResult, productResult, customerResult].find((result) => result.error)
+        if (firstError) throw firstError.error
+        if (!cancelled) {
+          setDocumentShop(shopResult.data || null)
+          setDocumentQuotations(quoteResult.data || [])
+          setDocumentSales(salesResult.data || [])
+          setDocumentRepairs(repairResult.data || [])
+          setDocumentReturns(returnResult.data || [])
+          setDocumentProducts(productResult.data || [])
+          setDocumentCustomers(customerResult.data || [])
+        }
+      } catch (err) {
+        if (!cancelled) setDocumentsError(err.message || 'Could not load document records.')
+      } finally {
+        if (!cancelled) setDocumentsLoading(false)
+      }
+    }
+
+    loadDocumentSources()
+    return () => { cancelled = true }
+  }, [staff?.shopId, staff?.role, activeTab])
+
+  function resetDocumentPreview() {
+    setSelectedDocumentQuotation(null)
+    setSelectedDocumentRepair(null)
+    setSelectedDocumentReturn(null)
+    setSelectedSale(null)
+    setSaleDetails([])
+    setSalePayments([])
+    setSaleDetailsError('')
+  }
+
+  function startNewQuotation() {
+    resetDocumentPreview()
+    setDocumentType('Quotation')
+    setQuotationCustomerId('')
+    setQuotationForm({
+      customer_name: '',
+      customer_phone: '',
+      customer_email: '',
+      customer_address: '',
+      valid_until: '',
+      discount: '0',
+      tax_amount: '0',
+      terms_and_conditions: 'Prices are valid until the date shown. Goods remain subject to availability.',
+      notes: '',
+    })
+    setQuotationItems([{ product_id: '', description: '', quantity: '1', unit_price: '', discount: '0' }])
+    setQuotationError('')
+    setQuotationMessage('')
+  }
+
+  function selectQuotationCustomer(customerId) {
+    setQuotationCustomerId(customerId)
+    const customer = documentCustomers.find((row) => row.id === customerId)
+    if (!customer) return
+    setQuotationForm((current) => ({
+      ...current,
+      customer_name: customer.full_name || '',
+      customer_phone: customer.phone || '',
+      customer_email: customer.email || '',
+      customer_address: customer.address || '',
+    }))
+  }
+
+  function updateQuotationItem(index, field, value) {
+    setQuotationItems((current) => current.map((item, itemIndex) =>
+      itemIndex === index ? { ...item, [field]: value } : item
+    ))
+  }
+
+  function selectQuotationProduct(index, productId) {
+    const product = documentProducts.find((row) => row.id === productId)
+    setQuotationItems((current) => current.map((item, itemIndex) =>
+      itemIndex === index
+        ? {
+            ...item,
+            product_id: productId,
+            description: product ? [product.brand, product.model].filter(Boolean).join(' ') || product.title : item.description,
+            unit_price: product ? String(product.selling_price_ugx || 0) : item.unit_price,
+          }
+        : item
+    ))
+  }
+
+  async function handleCreateQuotation(event) {
+    event.preventDefault()
+    setQuotationError('')
+    setQuotationMessage('')
+    if (!quotationForm.customer_name.trim()) {
+      setQuotationError('Enter the customer name before creating the quotation.')
+      return
+    }
+    const cleanItems = quotationItems.map((item) => ({
+      product_id: item.product_id || null,
+      description: item.description.trim(),
+      quantity: Number(item.quantity),
+      unit_price: Math.round(Number(item.unit_price)),
+      discount: Math.round(Number(item.discount || 0)),
+    }))
+    if (!cleanItems.length || cleanItems.some((item) =>
+      !item.description || !Number.isFinite(item.quantity) || item.quantity <= 0 ||
+      !Number.isFinite(item.unit_price) || item.unit_price < 0 ||
+      !Number.isFinite(item.discount) || item.discount < 0
+    )) {
+      setQuotationError('Check each line description, quantity, price and discount.')
+      return
+    }
+    setQuotationSaving(true)
+    try {
+      const { data, error } = await supabase.rpc('create_quotation_document', {
+        p_shop_id: staff.shopId,
+        p_customer_id: quotationCustomerId || null,
+        p_customer_name: quotationForm.customer_name.trim(),
+        p_customer_phone: quotationForm.customer_phone.trim() || null,
+        p_customer_email: quotationForm.customer_email.trim() || null,
+        p_customer_address: quotationForm.customer_address.trim() || null,
+        p_valid_until: quotationForm.valid_until || null,
+        p_discount: Math.round(Number(quotationForm.discount || 0)),
+        p_tax_amount: Math.round(Number(quotationForm.tax_amount || 0)),
+        p_terms_and_conditions: quotationForm.terms_and_conditions.trim() || null,
+        p_notes: quotationForm.notes.trim() || null,
+        p_items: cleanItems,
+      })
+      if (error) throw error
+      const quotation = { ...data, items: cleanItems }
+      setSelectedDocumentQuotation(quotation)
+      setDocumentQuotations((current) => [quotation, ...current.filter((row) => row.id !== quotation.id)])
+      setQuotationMessage('Quotation saved. Review the preview, then print or save as PDF.')
+    } catch (err) {
+      setQuotationError(err.message || 'Could not save the quotation.')
+    } finally {
+      setQuotationSaving(false)
+    }
+  }
+
+  async function openDocumentQuotation(quotation) {
+    setQuotationError('')
+    setSelectedDocumentQuotation(null)
+    const { data, error } = await supabase
+      .from('quotation_items')
+      .select('id, product_id, description, quantity, unit_price, discount, line_total')
+      .eq('quotation_id', quotation.id)
+      .eq('shop_id', staff.shopId)
+      .order('created_at', { ascending: true })
+    if (error) {
+      setDocumentsError(error.message || 'Could not load quotation items.')
+      return
+    }
+    setSelectedDocumentQuotation({ ...quotation, items: data || [] })
+  }
+
+  async function openDocumentSale(sale, type) {
+    resetDocumentPreview()
+    setDocumentType(type)
+    setDocumentsError('')
+    await openSaleDetails(sale)
+  }
+
+  function openDocumentRepair(repair, type) {
+    resetDocumentPreview()
+    setDocumentType(type)
+    setSelectedDocumentRepair(repair)
+  }
+
+  function openDocumentReturn(returnRecord) {
+    resetDocumentPreview()
+    setDocumentType('Credit Note')
+    setSelectedDocumentReturn(returnRecord)
+  }
+
+  function printCurrentDocument() {
+    window.print()
+  }
 
   async function loadRepairTechnicians() {
     if (!staff?.shopId || !isOwnerOrManager) {
@@ -2766,6 +3021,7 @@ export default function App() {
               { title: 'Retail', items: [['Point of sale', '＋', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', '↗', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', '○', ['owner', 'manager'].includes(staff.role)]] },
               { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory]] },
               { title: 'Finance', items: [['Payments', '¤', canManagePayments]] },
+              { title: 'Documents', items: [['Documents', '▧', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)]] },
               { title: 'People', items: [['Employee Management', '♙', isOwnerOrManager]] },
               { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
               { title: 'Settings', items: [['Settings', '⚙', true]] },
@@ -2853,7 +3109,9 @@ export default function App() {
                                 ? 'Track revenue, sales performance and payment collections.'
                                 : activeTab === 'Employee Management'
                                   ? 'View staff accounts, assigned roles and account status.'
-                                  : activeTab === 'Audit Activity'
+                                  : activeTab === 'Documents'
+                                ? 'Generate and print quotations, invoices, receipts and Workshop documents.'
+                              : activeTab === 'Audit Activity'
                                     ? 'Review who changed important shop records and when.'
                                     : activeTab === 'Settings'
                                       ? 'Review your active shop, account and access role.'
@@ -4527,6 +4785,243 @@ export default function App() {
                   <section className="stock-history-panel"><h3>Stock movements</h3>{laptopHistory.stock_movements?.length ? laptopHistory.stock_movements.map((item) => <div className="panel-card" key={item.id}><strong>{String(item.movement_type).replaceAll('_', ' ')}</strong><p>{item.reference || 'No reference'} · {item.reason || 'No reason'} · {new Date(item.created_at).toLocaleString()}</p></div>) : <p>No stock movements recorded.</p>}</section>
                   <section className="stock-history-panel"><h3>Audit events</h3>{laptopHistory.audit_events?.length ? laptopHistory.audit_events.map((item, index) => <div className="panel-card" key={`${item.created_at}-${index}`}><strong>{String(item.action).replaceAll('_', ' ')}</strong><p>{new Date(item.created_at).toLocaleString()}</p></div>) : <p>No audit events recorded.</p>}</section>
                 </>}
+              </section>
+            )}
+
+
+            {activeTab === 'Documents' && (
+              <section className="documents-page">
+                <div className="documents-intro panel-card">
+                  <div>
+                    <span className="welcome-label">DOCUMENT CENTRE</span>
+                    <h2>Business documents</h2>
+                    <p>Generate professional documents from saved POS, payment, return and Workshop records.</p>
+                  </div>
+                  <span className="document-print-hint">Print or save as PDF</span>
+                </div>
+
+                <div className="document-type-grid no-print">
+                  {(canManagePayments
+                    ? [
+                        ['Quotation', '▤', 'Prepare a priced offer for a customer'],
+                        ['Invoice', '▧', 'Print a sales invoice with its balance'],
+                        ['Receipt', '▣', 'Print confirmed payment details'],
+                        ['Delivery Note', '⇧', 'List items issued to a customer'],
+                        ['Credit Note', '↩', 'Document a processed customer return'],
+                      ]
+                    : []).concat(canManageRepairs
+                      ? [
+                          ['Job Card', '⌕', 'Record the device and reported fault'],
+                          ['Service Report', '✓', 'Document diagnosis and repair work'],
+                        ]
+                      : []).map(([type, symbol, description]) => (
+                        <button
+                          type="button"
+                          key={type}
+                          className={`document-type-card ${documentType === type ? 'active' : ''}`}
+                          onClick={() => {
+                            resetDocumentPreview()
+                            setDocumentType(type)
+                            setDocumentSearch('')
+                            setDocumentsError('')
+                            setQuotationError('')
+                            setQuotationMessage('')
+                          }}
+                        >
+                          <span className="document-type-icon">{symbol}</span>
+                          <strong>{type}</strong>
+                          <small>{description}</small>
+                        </button>
+                      ))}
+                </div>
+
+                {documentsLoading && <div className="inventory-state no-print">Loading document records...</div>}
+                {documentsError && <div className="inventory-error no-print" role="alert">{documentsError}</div>}
+
+                <div className="documents-workspace">
+                  <div className="documents-source-panel no-print">
+                    {documentType === 'Quotation' && canManagePayments && (
+                      <>
+                        <div className="panel-heading"><div><h2>Create quotation</h2><p>Save the quotation and open a print-ready copy.</p></div><button type="button" className="refresh-button" onClick={startNewQuotation}>New quotation</button></div>
+                        {quotationError && <div className="inventory-error" role="alert">{quotationError}</div>}
+                        {quotationMessage && <div className="inventory-success" role="status">{quotationMessage}</div>}
+                        <form className="document-form" onSubmit={handleCreateQuotation}>
+                          <div className="form-field">
+                            <label>Customer on file</label>
+                            <select value={quotationCustomerId} onChange={(event) => selectQuotationCustomer(event.target.value)}>
+                              <option value="">Enter customer details manually</option>
+                              {documentCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.full_name}{customer.phone ? ` · ${customer.phone}` : ''}</option>)}
+                            </select>
+                          </div>
+                          <div className="document-form-grid">
+                            <div className="form-field"><label>Customer name</label><input value={quotationForm.customer_name} onChange={(event) => setQuotationForm((current) => ({ ...current, customer_name: event.target.value }))} required /></div>
+                            <div className="form-field"><label>Phone</label><input value={quotationForm.customer_phone} onChange={(event) => setQuotationForm((current) => ({ ...current, customer_phone: event.target.value }))} /></div>
+                            <div className="form-field"><label>Email</label><input type="email" value={quotationForm.customer_email} onChange={(event) => setQuotationForm((current) => ({ ...current, customer_email: event.target.value }))} /></div>
+                            <div className="form-field"><label>Address</label><input value={quotationForm.customer_address} onChange={(event) => setQuotationForm((current) => ({ ...current, customer_address: event.target.value }))} /></div>
+                            <div className="form-field"><label>Valid until</label><input type="date" min={getLocalDateInputValue()} value={quotationForm.valid_until} onChange={(event) => setQuotationForm((current) => ({ ...current, valid_until: event.target.value }))} /></div>
+                          </div>
+                          <div className="document-lines-heading"><h3>Quotation items</h3><button type="button" className="refresh-button" onClick={() => setQuotationItems((current) => [...current, { product_id: '', description: '', quantity: '1', unit_price: '', discount: '0' }])}>+ Add line</button></div>
+                          {quotationItems.map((item, index) => (
+                            <div className="quotation-line-editor" key={index}>
+                              <div className="form-field"><label>Catalogue item</label><select value={item.product_id} onChange={(event) => selectQuotationProduct(index, event.target.value)}><option value="">Custom description</option>{documentProducts.map((product) => <option key={product.id} value={product.id}>{product.title}</option>)}</select></div>
+                              <div className="form-field"><label>Description</label><input value={item.description} onChange={(event) => updateQuotationItem(index, 'description', event.target.value)} required /></div>
+                              <div className="document-line-numbers">
+                                <div className="form-field"><label>Qty</label><input type="number" min="0.01" step="0.01" value={item.quantity} onChange={(event) => updateQuotationItem(index, 'quantity', event.target.value)} required /></div>
+                                <div className="form-field"><label>Unit price</label><input type="number" min="0" step="1" value={item.unit_price} onChange={(event) => updateQuotationItem(index, 'unit_price', event.target.value)} required /></div>
+                                <div className="form-field"><label>Discount</label><input type="number" min="0" step="1" value={item.discount} onChange={(event) => updateQuotationItem(index, 'discount', event.target.value)} /></div>
+                              </div>
+                              {quotationItems.length > 1 && <button type="button" className="document-remove-line" onClick={() => setQuotationItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove line</button>}
+                            </div>
+                          ))}
+                          <div className="document-form-grid">
+                            <div className="form-field"><label>Additional discount (UGX)</label><input type="number" min="0" value={quotationForm.discount} onChange={(event) => setQuotationForm((current) => ({ ...current, discount: event.target.value }))} /></div>
+                            <div className="form-field"><label>Tax (UGX)</label><input type="number" min="0" value={quotationForm.tax_amount} onChange={(event) => setQuotationForm((current) => ({ ...current, tax_amount: event.target.value }))} /></div>
+                          </div>
+                          <div className="form-field"><label>Terms and conditions</label><textarea rows="3" value={quotationForm.terms_and_conditions} onChange={(event) => setQuotationForm((current) => ({ ...current, terms_and_conditions: event.target.value }))} /></div>
+                          <div className="form-field"><label>Internal notes</label><textarea rows="2" value={quotationForm.notes} onChange={(event) => setQuotationForm((current) => ({ ...current, notes: event.target.value }))} /></div>
+                          <button type="submit" className="primary-action" disabled={quotationSaving}>{quotationSaving ? 'Saving quotation...' : 'Save quotation'}</button>
+                        </form>
+                        <div className="document-record-list">
+                          <div className="document-lines-heading"><h3>Recent quotations</h3><span className="record-count">{documentQuotations.length} records</span></div>
+                          {documentQuotations.filter((quote) => !documentSearch.trim() || [quote.quotation_number, quote.customer_name, quote.customer_phone].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).slice(0, 30).map((quote) => (
+                            <button type="button" key={quote.id} className={`document-record-row ${selectedDocumentQuotation?.id === quote.id ? 'selected' : ''}`} onClick={() => openDocumentQuotation(quote)}>
+                              <span><strong>{quote.quotation_number}</strong><small>{quote.customer_name} · {quote.status}</small></span><b>{formatUGX(quote.total_amount)}</b>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {['Invoice', 'Receipt', 'Delivery Note'].includes(documentType) && canManagePayments && (
+                      <>
+                        <div className="panel-heading"><div><h2>{documentType}</h2><p>Select a saved sale to generate this document.</p></div><span className="record-count">{documentSales.length} sales</span></div>
+                        <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search sale number, customer or phone..." aria-label="Search sales for documents" /></div>
+                        <div className="document-record-list">
+                          {documentSales.filter((sale) => [sale.sale_number, sale.customer_name, sale.customer_phone].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((sale) => (
+                            <button type="button" key={sale.id} className={`document-record-row ${selectedSale?.id === sale.id ? 'selected' : ''}`} onClick={() => openDocumentSale(sale, documentType)}>
+                              <span><strong>{sale.sale_number}</strong><small>{sale.customer_name || sale.customer_phone || 'Walk-in customer'} · {new Date(sale.created_at).toLocaleDateString()}</small></span>
+                              <b>{formatUGX(sale.total_ugx)}</b>
+                            </button>
+                          ))}
+                          {!documentSales.length && <div className="inventory-state">No sales are available for document generation.</div>}
+                        </div>
+                      </>
+                    )}
+
+                    {documentType === 'Credit Note' && canManagePayments && (
+                      <>
+                        <div className="panel-heading"><div><h2>Credit note</h2><p>Select a processed return to print its refund record.</p></div></div>
+                        <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search return number or reason..." /></div>
+                        <div className="document-record-list">
+                          {documentReturns.filter((item) => [item.return_number, item.reason].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((item) => (
+                            <button type="button" key={item.id} className={`document-record-row ${selectedDocumentReturn?.id === item.id ? 'selected' : ''}`} onClick={() => openDocumentReturn(item)}>
+                              <span><strong>{item.return_number}</strong><small>{item.reason || 'Customer return'} · {item.status}</small></span><b>{formatUGX(item.refund_amount_ugx)}</b>
+                            </button>
+                          ))}
+                          {!documentReturns.length && <div className="inventory-state">No processed returns are available.</div>}
+                        </div>
+                      </>
+                    )}
+
+                    {['Job Card', 'Service Report'].includes(documentType) && canManageRepairs && (
+                      <>
+                        <div className="panel-heading"><div><h2>{documentType}</h2><p>Select a Workshop case to print its service paperwork.</p></div><span className="record-count">{documentRepairs.length} cases</span></div>
+                        <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search repair number, serial or status..." /></div>
+                        <div className="document-record-list">
+                          {documentRepairs.filter((repair) => [repair.repair_number, repair.inventory_units?.serial_number, repair.status].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((repair) => (
+                            <button type="button" key={repair.id} className={`document-record-row ${selectedDocumentRepair?.id === repair.id ? 'selected' : ''}`} onClick={() => openDocumentRepair(repair, documentType)}>
+                              <span><strong>{repair.repair_number}</strong><small>{repair.inventory_units?.products?.title || 'Device'} · {repair.inventory_units?.serial_number || 'No serial'} · {String(repair.status).replaceAll('_', ' ')}</small></span><b>{repair.opened_at ? new Date(repair.opened_at).toLocaleDateString() : '—'}</b>
+                            </button>
+                          ))}
+                          {!documentRepairs.length && <div className="inventory-state">No Workshop records are available to this account.</div>}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="documents-preview-panel">
+                    {selectedDocumentQuotation && documentType === 'Quotation' && (
+                      <div className="document-preview-shell">
+                        <div className="document-preview-actions no-print"><span>Quotation preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print quotation</button></div>
+                        <article className="document-print-area">
+                          <header className="document-print-header">
+                            <div><div className="document-brand-mark">S</div><h1>{documentShop?.legal_name || documentShop?.name || staff.shopName || 'STAGYON'}</h1><p>{[documentShop?.address, documentShop?.city, documentShop?.country].filter(Boolean).join(', ')}</p><p>{[documentShop?.phone, documentShop?.email].filter(Boolean).join(' · ')}</p></div>
+                            <div className="document-title-block"><span>SALES DOCUMENT</span><h2>QUOTATION</h2><strong>{selectedDocumentQuotation.quotation_number}</strong><small>{selectedDocumentQuotation.status || 'issued'}</small></div>
+                          </header>
+                          <div className="document-meta-grid"><div><span>Prepared for</span><strong>{selectedDocumentQuotation.customer_name}</strong><p>{selectedDocumentQuotation.customer_phone || ''}</p><p>{selectedDocumentQuotation.customer_email || ''}</p><p>{selectedDocumentQuotation.customer_address || ''}</p></div><div><span>Quotation date</span><strong>{selectedDocumentQuotation.quotation_date || '—'}</strong><span>Valid until</span><strong>{selectedDocumentQuotation.valid_until || 'Not specified'}</strong></div></div>
+                          <table className="document-print-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Discount</th><th>Total</th></tr></thead><tbody>{(selectedDocumentQuotation.items || []).map((item, index) => <tr key={item.id || index}><td>{item.description}</td><td>{item.quantity}</td><td>{formatUGX(item.unit_price)}</td><td>{formatUGX(item.discount)}</td><td>{formatUGX(item.line_total ?? (Number(item.quantity) * Number(item.unit_price) - Number(item.discount || 0)))}</td></tr>)}</tbody></table>
+                          <div className="document-totals"><div><span>Subtotal</span><strong>{formatUGX(selectedDocumentQuotation.subtotal)}</strong></div><div><span>Additional discount</span><strong>{formatUGX(selectedDocumentQuotation.discount)}</strong></div><div><span>Tax</span><strong>{formatUGX(selectedDocumentQuotation.tax_amount)}</strong></div><div className="grand-total"><span>Total quoted</span><strong>{formatUGX(selectedDocumentQuotation.total_amount)}</strong></div></div>
+                          {selectedDocumentQuotation.terms_and_conditions && <div className="document-terms"><h3>Terms and conditions</h3><p>{selectedDocumentQuotation.terms_and_conditions}</p></div>}
+                          {selectedDocumentQuotation.notes && <p className="document-notes">Notes: {selectedDocumentQuotation.notes}</p>}
+                          <footer className="document-signatures"><div>Prepared by: __________________________</div><div>Customer acceptance: __________________________</div></footer>
+                          <div className="document-footer">Thank you for considering {documentShop?.name || 'Stagyon'}.</div>
+                        </article>
+                      </div>
+                    )}
+
+                    {selectedSale && ['Invoice', 'Receipt', 'Delivery Note'].includes(documentType) && (
+                      <div className="document-preview-shell">
+                        <div className="document-preview-actions no-print"><span>{documentType} preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print {documentType.toLowerCase()}</button></div>
+                        {saleDetailsLoading ? <div className="inventory-state">Loading sale items and payment records...</div> : saleDetailsError ? <div className="inventory-error">{saleDetailsError}</div> : (
+                          <article className="document-print-area">
+                            <header className="document-print-header">
+                              <div><div className="document-brand-mark">S</div><h1>{documentShop?.legal_name || documentShop?.name || staff.shopName || 'STAGYON'}</h1><p>{[documentShop?.address, documentShop?.city, documentShop?.country].filter(Boolean).join(', ')}</p><p>{[documentShop?.phone, documentShop?.email].filter(Boolean).join(' · ')}</p></div>
+                              <div className="document-title-block"><span>SALES DOCUMENT</span><h2>{documentType.toUpperCase()}</h2><strong>{selectedSale.sale_number}</strong><small>{selectedSale.status}</small></div>
+                            </header>
+                            <div className="document-meta-grid"><div><span>Customer</span><strong>{selectedSale.customer_name || 'Walk-in customer'}</strong><p>{selectedSale.customer_phone || ''}</p></div><div><span>Document date</span><strong>{new Date(selectedSale.created_at).toLocaleString()}</strong><span>Completed</span><strong>{selectedSale.completed_at ? new Date(selectedSale.completed_at).toLocaleString() : 'Not completed'}</strong></div></div>
+                            {documentType === 'Receipt' ? (
+                              <>
+                                <div className="document-receipt-banner"><span>AMOUNT RECEIVED</span><strong>{formatUGX(selectedSale.amount_paid_ugx)}</strong><small>Against sale {selectedSale.sale_number}</small></div>
+                                <table className="document-print-table"><thead><tr><th>Payment method</th><th>Reference</th><th>Date received</th><th>Status</th><th>Amount</th></tr></thead><tbody>{salePayments.filter((payment) => payment.status === 'confirmed').map((payment) => <tr key={payment.id}><td>{String(payment.method || '').replaceAll('_', ' ')}</td><td>{payment.reference || payment.provider_transaction_id || '—'}</td><td>{payment.received_at ? new Date(payment.received_at).toLocaleString() : '—'}</td><td>Confirmed</td><td>{formatUGX(payment.amount_ugx)}</td></tr>)}</tbody></table>
+                                <div className="document-totals"><div><span>Sale total</span><strong>{formatUGX(selectedSale.total_ugx)}</strong></div><div><span>Confirmed payments</span><strong>{formatUGX(selectedSale.amount_paid_ugx)}</strong></div><div className="grand-total"><span>Balance remaining</span><strong>{formatUGX(Math.max(0, Number(selectedSale.total_ugx || 0) - Number(selectedSale.amount_paid_ugx || 0)))}</strong></div></div>
+                                <div className="document-footer">Keep this receipt as proof of payment.</div>
+                              </>
+                            ) : (
+                              <>
+                                <table className="document-print-table"><thead><tr><th>Description</th><th>Serial / SKU</th><th>Qty</th>{documentType !== 'Delivery Note' && <><th>Unit price</th><th>Line total</th></>}</tr></thead><tbody>{saleDetails.map((item) => <tr key={item.id}><td>{item.product_title_snapshot}</td><td>{item.serial_number_snapshot || item.sku_snapshot || '—'}</td><td>{item.quantity}</td>{documentType !== 'Delivery Note' && <><td>{formatUGX(item.unit_price_ugx)}</td><td>{formatUGX(item.line_total_ugx)}</td></>}</tr>)}</tbody></table>
+                                {documentType === 'Invoice' ? <div className="document-totals"><div><span>Subtotal</span><strong>{formatUGX(selectedSale.subtotal_ugx)}</strong></div><div><span>Discount</span><strong>{formatUGX(selectedSale.discount_ugx)}</strong></div><div><span>Tax</span><strong>{formatUGX(selectedSale.tax_ugx)}</strong></div><div><span>Paid</span><strong>{formatUGX(selectedSale.amount_paid_ugx)}</strong></div><div className="grand-total"><span>Invoice total / balance due</span><strong>{formatUGX(selectedSale.total_ugx)} / {formatUGX(Math.max(0, Number(selectedSale.total_ugx || 0) - Number(selectedSale.amount_paid_ugx || 0)))}</strong></div></div> : <div className="document-notes">Items listed above were issued to the customer. Please confirm receipt of the items and serial numbers.</div>}
+                                <footer className="document-signatures"><div>Issued by: __________________________</div><div>Received by: __________________________</div></footer>
+                              </>
+                            )}
+                          </article>
+                        )}
+                      </div>
+                    )}
+
+                    {selectedDocumentReturn && documentType === 'Credit Note' && (
+                      <div className="document-preview-shell">
+                        <div className="document-preview-actions no-print"><span>Credit note preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print credit note</button></div>
+                        <article className="document-print-area">
+                          <header className="document-print-header"><div><div className="document-brand-mark">S</div><h1>{documentShop?.legal_name || documentShop?.name || staff.shopName || 'STAGYON'}</h1><p>{[documentShop?.address, documentShop?.city, documentShop?.country].filter(Boolean).join(', ')}</p><p>{documentShop?.phone || ''}</p></div><div className="document-title-block"><span>SALES DOCUMENT</span><h2>CREDIT NOTE</h2><strong>{selectedDocumentReturn.return_number}</strong></div></header>
+                          <div className="document-meta-grid"><div><span>Reason</span><strong>{selectedDocumentReturn.reason || 'Customer return'}</strong></div><div><span>Processed</span><strong>{selectedDocumentReturn.processed_at ? new Date(selectedDocumentReturn.processed_at).toLocaleString() : '—'}</strong><span>Refund method</span><strong>{String(selectedDocumentReturn.refund_method || '—').replaceAll('_', ' ')}</strong></div></div>
+                          <table className="document-print-table"><thead><tr><th>Returned item</th><th>Serial number</th><th>Outcome</th><th>Refund</th></tr></thead><tbody>{(selectedDocumentReturn.return_items || []).map((item, index) => <tr key={index}><td>{item.inventory_units?.products?.title || 'Product'}</td><td>{item.inventory_units?.serial_number || '—'}</td><td>{String(item.outcome || '').replaceAll('_', ' ')}</td><td>{formatUGX(item.refund_amount_ugx)}</td></tr>)}</tbody></table>
+                          <div className="document-totals"><div className="grand-total"><span>Total credit / refund</span><strong>{formatUGX(selectedDocumentReturn.refund_amount_ugx)}</strong></div></div>
+                          <div className="document-footer">This credit note records the approved return and refund shown above.</div>
+                        </article>
+                      </div>
+                    )}
+
+                    {selectedDocumentRepair && ['Job Card', 'Service Report'].includes(documentType) && (
+                      <div className="document-preview-shell">
+                        <div className="document-preview-actions no-print"><span>{documentType} preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print {documentType.toLowerCase()}</button></div>
+                        <article className="document-print-area">
+                          <header className="document-print-header"><div><div className="document-brand-mark">S</div><h1>{documentShop?.legal_name || documentShop?.name || staff.shopName || 'STAGYON'}</h1><p>{[documentShop?.address, documentShop?.city, documentShop?.country].filter(Boolean).join(', ')}</p><p>{documentShop?.phone || ''}</p></div><div className="document-title-block"><span>WORKSHOP DOCUMENT</span><h2>{documentType.toUpperCase()}</h2><strong>{selectedDocumentRepair.repair_number}</strong><small>{String(selectedDocumentRepair.status || '').replaceAll('_', ' ')}</small></div></header>
+                          <div className="document-meta-grid"><div><span>Device</span><strong>{selectedDocumentRepair.inventory_units?.products?.title || 'Device'}</strong><p>Brand / model: {[selectedDocumentRepair.inventory_units?.products?.brand, selectedDocumentRepair.inventory_units?.products?.model].filter(Boolean).join(' ')}</p><p>Serial number: {selectedDocumentRepair.inventory_units?.serial_number || '—'}</p></div><div><span>Opened</span><strong>{selectedDocumentRepair.opened_at ? new Date(selectedDocumentRepair.opened_at).toLocaleString() : '—'}</strong><span>Assigned technician</span><strong>{selectedDocumentRepair.technician_user_id ? (repairTechnicians.find((person) => person.user_id === selectedDocumentRepair.technician_user_id)?.full_name || 'Assigned Technician') : 'Unassigned'}</strong></div></div>
+                          <div className="document-workshop-fields"><div><span>Customer name</span><b>________________________________________</b></div><div><span>Customer phone</span><b>________________________________________</b></div><div><span>Accessories received</span><b>________________________________________</b></div></div>
+                          <div className="document-workshop-section"><h3>Reported issue</h3><p>{selectedDocumentRepair.issue_description || 'Not recorded'}</p></div>
+                          {documentType === 'Service Report' && <><div className="document-workshop-section"><h3>Diagnosis</h3><p>{selectedDocumentRepair.diagnosis || 'Not recorded'}</p></div><div className="document-workshop-section"><h3>Work performed</h3><p>{selectedDocumentRepair.repair_work || 'Not recorded'}</p></div><div className="document-workshop-section"><h3>Final condition</h3><p>{selectedDocumentRepair.final_condition || 'Not recorded'}</p></div><div className="document-totals"><div className="grand-total"><span>Repair cost</span><strong>{formatUGX(selectedDocumentRepair.repair_cost_ugx)}</strong></div></div></>}
+                          <div className="document-workshop-section"><h3>Technician notes</h3><p>{selectedDocumentRepair.notes || ' '}</p></div>
+                          <footer className="document-signatures"><div>Customer signature: __________________________</div><div>Technician signature: __________________________</div></footer>
+                          <div className="document-footer">{documentType === 'Job Card' ? 'Keep this job card for collection and service tracking.' : 'Device service report generated from the Workshop record.'}</div>
+                        </article>
+                      </div>
+                    )}
+
+                    {!selectedDocumentQuotation && !selectedSale && !selectedDocumentRepair && !selectedDocumentReturn && (
+                      <div className="document-empty-state no-print"><div className="document-empty-icon">▤</div><h3>Choose a record to preview</h3><p>Select a saved record on the left. You can print the document or save it as a PDF from the print dialog.</p></div>
+                    )}
+                  </div>
+                </div>
               </section>
             )}
 
