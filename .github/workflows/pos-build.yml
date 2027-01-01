@@ -27,3 +27,19 @@ jobs:
         run: npm ci
       - name: Build POS frontend
         run: npm run build
+      - name: Install PostgreSQL client for database smoke tests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Run rollback-only Stagyon database smoke tests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          STAGYON_DATABASE_URL: ${{ secrets.STAGYON_DATABASE_URL }}
+        run: |
+          if [ -z "$STAGYON_DATABASE_URL" ]; then
+            echo "::notice::Database smoke tests were skipped because STAGYON_DATABASE_URL is not configured."
+            exit 0
+          fi
+          psql "$STAGYON_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/stagyon-mvp-smoke.sql
