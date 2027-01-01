@@ -356,6 +356,63 @@ revoke all on function public.update_shop_business_settings(uuid,text,text,text,
 grant execute on function public.update_shop_business_settings(uuid,text,text,text,text,text,text,text,text,text,numeric,boolean)
   to authenticated;
 
+-- Add the Stock Take prefix to the centralized sequence generator.
+create or replace function private.next_document_number(
+  p_shop_id uuid,
+  p_document_type text,
+  p_sequence_date date default null
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_prefix text;
+  v_date date := coalesce(p_sequence_date, (now() at time zone 'Africa/Kampala')::date);
+  v_number bigint;
+begin
+  if p_shop_id is null then
+    raise exception 'A shop is required to generate a document number';
+  end if;
+
+  v_prefix := case p_document_type
+    when 'quotation' then 'QTN'
+    when 'purchase_order' then 'PO'
+    when 'goods_received' then 'GRN'
+    when 'supplier_invoice' then 'SINV'
+    when 'supplier_payment' then 'SPY'
+    when 'customer_invoice' then 'INV'
+    when 'sales_receipt' then 'RCT'
+    when 'sale' then 'SAL'
+    when 'financial_entry' then 'FIN'
+    when 'expense' then 'EXP'
+    when 'payroll' then 'PRL'
+    when 'payroll_payment' then 'PRP'
+    when 'cash_session' then 'CS'
+    when 'financial_correction' then 'COR'
+    when 'financial_period' then 'PER'
+    when 'inventory_stocktake' then 'STK'
+    else null
+  end;
+
+  if v_prefix is null then
+    raise exception 'Unsupported document type: %', p_document_type;
+  end if;
+
+  insert into public.document_sequences(shop_id,document_type,sequence_date,last_number)
+  values(p_shop_id,p_document_type,v_date,1)
+  on conflict(shop_id,document_type,sequence_date)
+  do update set last_number=public.document_sequences.last_number+1,updated_at=now()
+  returning last_number into v_number;
+
+  return 'STG-' || v_prefix || '-' || to_char(v_date,'YYYYMMDD') || '-' || lpad(v_number::text,4,'0');
+end;
+$function$;
+
+revoke all on function private.next_document_number(uuid,text,date) from public,anon,authenticated;
+grant execute on function private.next_document_number(uuid,text,date) to authenticated;
+
 -- A stock-take reference uses the same central sequence service as every POS document.
 alter table public.document_sequences
   drop constraint if exists document_sequences_type_check;
@@ -415,16 +472,6 @@ create index if not exists inventory_stocktake_items_stocktake_idx
 create unique index if not exists inventory_stocktake_items_stocktake_serial_uidx
   on public.inventory_stocktake_items(stocktake_id,upper(serial_number))
   where serial_number is not null;
-
-drop trigger if exists central_number_inventory_stocktakes on public.inventory_stocktakes;
-create trigger central_number_inventory_stocktakes
-before insert on public.inventory_stocktakes
-for each row execute function private.assign_central_document_number();
-
-drop trigger if exists inventory_stocktakes_reference_immutable on public.inventory_stocktakes;
-create trigger inventory_stocktakes_reference_immutable
-before update on public.inventory_stocktakes
-for each row execute function public.prevent_document_number_change();
 
 drop policy if exists "inventory stocktakes read" on public.inventory_stocktakes;
 create policy "inventory stocktakes read"
