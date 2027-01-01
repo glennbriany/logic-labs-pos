@@ -69,10 +69,10 @@ export default function ShopAdminWorkspace({ shopId, role = 'accountant', initia
     event.preventDefault()
     if (!isOwnerManager) return
     const selling = Number(form.selling_price_ugx)
-    const cost = Number(form.cost_price_ugx)
+    const cost = form.cost_price_ugx.trim() === '' ? null : Number(form.cost_price_ugx)
     const warranty = Number(form.warranty_days)
     if (!form.brand.trim() || !form.model.trim() || !form.category.trim()) return setError('Brand, model and category are required.')
-    if (![selling,cost,warranty].every(Number.isSafeInteger) || selling < 0 || cost < 0 || warranty < 0) return setError('Enter valid whole-number prices and warranty days.')
+    if (!Number.isSafeInteger(selling) || selling < 0 || (cost !== null && (!Number.isSafeInteger(cost) || cost < 0)) || !Number.isSafeInteger(warranty) || warranty < 0) return setError('Enter valid whole-number prices and warranty days.')
     setSaving('product')
     setError('')
     setNotice('')
@@ -260,7 +260,6 @@ export default function ShopAdminWorkspace({ shopId, role = 'accountant', initia
           <div className="shop-admin-field"><label>Tax registration number / TIN</label><input value={settingsForm.tax_registration_number} onChange={(e) => setSettingsForm((v) => ({ ...v, tax_registration_number: e.target.value }))} /></div>
           <div className="shop-admin-field"><label>Tax label</label><input value={settingsForm.tax_label} onChange={(e) => setSettingsForm((v) => ({ ...v, tax_label: e.target.value }))} placeholder="VAT" /></div>
           <div className="shop-admin-field"><label>Default tax rate (%)</label><input type="number" min="0" max="100" step="0.01" value={settingsForm.default_tax_rate} onChange={(e) => setSettingsForm((v) => ({ ...v, default_tax_rate: e.target.value }))} /></div>
-          <label className="shop-admin-toggle"><input type="checkbox" checked={settingsForm.tax_inclusive} onChange={(e) => setSettingsForm((v) => ({ ...v, tax_inclusive: e.target.checked }))} /> Selling prices include the configured tax</label>
           <p className="shop-admin-muted full">Currency remains UGX. Confirm the correct tax rate and registration details with your accountant before using tax amounts on customer documents.</p>
           <div className="shop-admin-actions full"><button type="submit" disabled={saving === 'settings'}>{saving === 'settings' ? 'Saving…' : 'Save business settings'}</button></div>
         </form>}
