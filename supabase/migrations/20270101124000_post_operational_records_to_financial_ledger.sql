@@ -845,8 +845,12 @@ create or replace function private.trg_financial_sync_supplier_invoice()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
 begin
-  if new.status = 'cancelled' and tg_op = 'UPDATE' and old.status not in ('draft','cancelled') then
-    perform private.reverse_financial_source_entry(new.shop_id,'supplier-invoice:' || new.id::text,current_date,'Supplier invoice cancelled',new.created_by);
+  if tg_op = 'UPDATE' then
+    if new.status = 'cancelled' and old.status not in ('draft','cancelled') then
+      perform private.reverse_financial_source_entry(new.shop_id,'supplier-invoice:' || new.id::text,current_date,'Supplier invoice cancelled',new.created_by);
+    else
+      perform private.sync_financial_supplier_invoice(new.id);
+    end if;
   else
     perform private.sync_financial_supplier_invoice(new.id);
   end if;
@@ -858,10 +862,14 @@ create or replace function private.trg_financial_sync_supplier_payment()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
 begin
-  if new.status = 'completed' then
+  if tg_op = 'UPDATE' then
+    if old.status = 'completed' and new.status = 'cancelled' then
+      perform private.reverse_financial_source_entry(new.shop_id,'supplier-payment:' || new.id::text,current_date,'Supplier payment cancelled',new.paid_by);
+    elsif new.status = 'completed' then
+      perform private.sync_financial_supplier_payment(new.id);
+    end if;
+  elsif new.status = 'completed' then
     perform private.sync_financial_supplier_payment(new.id);
-  elsif tg_op = 'UPDATE' and old.status = 'completed' and new.status = 'cancelled' then
-    perform private.reverse_financial_source_entry(new.shop_id,'supplier-payment:' || new.id::text,current_date,'Supplier payment cancelled',new.paid_by);
   end if;
   return new;
 end;
@@ -871,9 +879,13 @@ create or replace function private.trg_financial_sync_expense()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
 begin
-  if new.status = 'cancelled' and tg_op = 'UPDATE' and old.status in ('approved','paid') then
-    perform private.reverse_financial_source_entry(new.shop_id,'expense:' || new.id::text || ':payment',current_date,'Business expense payment cancelled',new.paid_by);
-    perform private.reverse_financial_source_entry(new.shop_id,'expense:' || new.id::text || ':accrual',current_date,'Business expense cancelled',new.approved_by);
+  if tg_op = 'UPDATE' then
+    if new.status = 'cancelled' and old.status in ('approved','paid') then
+      perform private.reverse_financial_source_entry(new.shop_id,'expense:' || new.id::text || ':payment',current_date,'Business expense payment cancelled',new.paid_by);
+      perform private.reverse_financial_source_entry(new.shop_id,'expense:' || new.id::text || ':accrual',current_date,'Business expense cancelled',new.approved_by);
+    else
+      perform private.sync_financial_expense(new.id);
+    end if;
   else
     perform private.sync_financial_expense(new.id);
   end if;
@@ -885,8 +897,12 @@ create or replace function private.trg_financial_sync_payroll()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
 begin
-  if new.status = 'cancelled' and tg_op = 'UPDATE' and old.status in ('approved','partially_paid','paid') then
-    perform private.reverse_financial_source_entry(new.shop_id,'payroll:' || new.id::text || ':accrual',current_date,'Payroll cancelled',new.approved_by);
+  if tg_op = 'UPDATE' then
+    if new.status = 'cancelled' and old.status in ('approved','partially_paid','paid') then
+      perform private.reverse_financial_source_entry(new.shop_id,'payroll:' || new.id::text || ':accrual',current_date,'Payroll cancelled',new.approved_by);
+    else
+      perform private.sync_financial_payroll(new.id);
+    end if;
   else
     perform private.sync_financial_payroll(new.id);
   end if;
@@ -898,10 +914,14 @@ create or replace function private.trg_financial_sync_payroll_payment()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
 begin
-  if new.status = 'completed' then
+  if tg_op = 'UPDATE' then
+    if old.status = 'completed' and new.status = 'cancelled' then
+      perform private.reverse_financial_source_entry(new.shop_id,'payroll-payment:' || new.id::text,current_date,'Payroll payment cancelled',new.paid_by);
+    elsif new.status = 'completed' then
+      perform private.sync_financial_payroll_payment(new.id);
+    end if;
+  elsif new.status = 'completed' then
     perform private.sync_financial_payroll_payment(new.id);
-  elsif tg_op = 'UPDATE' and old.status = 'completed' and new.status = 'cancelled' then
-    perform private.reverse_financial_source_entry(new.shop_id,'payroll-payment:' || new.id::text,current_date,'Payroll payment cancelled',new.paid_by);
   end if;
   return new;
 end;
@@ -911,11 +931,15 @@ create or replace function private.trg_financial_sync_return()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
 begin
-  if new.status = 'completed' then
+  if tg_op = 'UPDATE' then
+    if old.status = 'completed' and new.status = 'cancelled' then
+      perform private.reverse_financial_source_entry(new.shop_id,'return:' || new.id::text || ':refund',current_date,'Customer return cancelled',new.processed_by_user_id);
+      perform private.reverse_financial_source_entry(new.shop_id,'return:' || new.id::text || ':inventory',current_date,'Returned inventory adjustment cancelled',new.processed_by_user_id);
+    elsif new.status = 'completed' then
+      perform private.sync_financial_return(new.id);
+    end if;
+  elsif new.status = 'completed' then
     perform private.sync_financial_return(new.id);
-  elsif tg_op = 'UPDATE' and old.status = 'completed' and new.status = 'cancelled' then
-    perform private.reverse_financial_source_entry(new.shop_id,'return:' || new.id::text || ':refund',current_date,'Customer return cancelled',new.processed_by_user_id);
-    perform private.reverse_financial_source_entry(new.shop_id,'return:' || new.id::text || ':inventory',current_date,'Returned inventory adjustment cancelled',new.processed_by_user_id);
   end if;
   return new;
 end;
