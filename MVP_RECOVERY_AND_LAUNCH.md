@@ -18,6 +18,10 @@
 - Finance Centre, opening balances, general ledger, financial statements, expenses and payroll.
 - Product Editor, Inventory Cost Reconciliation, Business Settings and Physical Stock Taking.
 
+## Employee accounts
+
+The Owner, Accountant and Technician roles are active in the connected Stagyon shop. No Manager membership is currently active. The Manager role is supported by the existing employee invitation workflow. An Owner should invite the Manager using the Manager role and the employee's real email address. The new Manager can then sign in through the normal invitation and password setup flow.
+
 ## Opening balances and inventory costing
 
 Before relying on the Balance Sheet:
