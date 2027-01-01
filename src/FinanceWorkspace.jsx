@@ -72,7 +72,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         supabase.from('shop_finance_settings').select('*').eq('shop_id',shopId).maybeSingle(),
         supabase.rpc('get_financial_source_health',{ p_shop_id:shopId }),
         supabase.from('sales').select('id,sale_number,customer_name,customer_phone,total_ugx,amount_paid_ugx,status,created_at,completed_at').eq('shop_id',shopId).in('status',['completed','partially_paid']).order('created_at',{ascending:false}).limit(500),
-        supabase.from('supplier_invoices').select('id,invoice_number,supplier_id,invoice_date,due_date,total_amount,amount_paid,status,suppliers(company_name)').eq('shop_id',shopId).order('invoice_date',{ascending:false}).limit(500),
+        supabase.from('supplier_invoices').select('id,invoice_number,supplier_id,invoice_date,due_date,total_amount,amount_paid,status,suppliers!supplier_invoices_supplier_shop_fk(company_name)').eq('shop_id',shopId).order('invoice_date',{ascending:false}).limit(500),
       ])
       const failure = results.find((result) => result.error)
       if (failure) throw failure.error
