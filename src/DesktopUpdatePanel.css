@@ -1,0 +1,21 @@
+.desktop-update-panel{position:fixed;z-index:10000;right:20px;top:18px;width:min(350px,calc(100vw - 28px));background:#fff;border:1px solid #dce5ef;border-radius:12px;box-shadow:0 14px 40px rgba(18,38,64,.18);color:#1d2e45;font-family:inherit;overflow:hidden}
+.desktop-update-panel.has-update{border-color:#d7a34c;box-shadow:0 14px 40px rgba(93,65,18,.18)}
+.desktop-update-topline{display:flex;align-items:center;gap:10px;padding:12px 14px}
+.desktop-update-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:#8e1834;color:#fff;font-weight:900;font-size:18px}
+.desktop-update-title{display:grid;gap:2px;min-width:0;flex:1}
+.desktop-update-title strong{font-size:12px;letter-spacing:.04em}
+.desktop-update-title small,.desktop-update-channel{color:#77869a;font-size:10px}
+.desktop-update-toggle{border:0;background:#f0f3f7;color:#53647a;border-radius:6px;width:26px;height:26px;font-size:18px;line-height:1;cursor:pointer}
+.desktop-update-body{border-top:1px solid #edf1f6;padding:12px 14px 14px;display:grid;gap:9px}
+.desktop-update-heading{font-size:13px;color:#80520c}
+.desktop-update-notes,.desktop-update-status{margin:0;color:#64748a;font-size:11px;line-height:1.5;white-space:pre-wrap;max-height:130px;overflow:auto}
+.desktop-update-primary,.desktop-update-secondary{width:100%;border:0;border-radius:7px;padding:10px 12px;font-weight:800;font-size:11px;cursor:pointer}
+.desktop-update-primary{background:#8e1834;color:#fff}
+.desktop-update-secondary{background:#edf2f7;color:#31465f}
+.desktop-update-primary:disabled,.desktop-update-secondary:disabled{opacity:.55;cursor:wait}
+.desktop-update-progress{height:7px;border-radius:99px;background:#edf1f5;overflow:hidden}
+.desktop-update-progress span{display:block;height:100%;background:#16834a;transition:width .2s ease}
+.desktop-update-error{margin:0;color:#b33636;font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.desktop-update-channel{line-height:1.4}
+@media(max-width:640px){.desktop-update-panel{right:10px;top:10px;width:min(330px,calc(100vw - 20px))}}
+@media print{.desktop-update-panel{display:none!important}}
