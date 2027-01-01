@@ -75,6 +75,7 @@ export default function App() {
   const [recoveryReady, setRecoveryReady] = useState(false)
   const [activeTab, setActiveTab] = useState('Overview')
   const [navSearch, setNavSearch] = useState('')
+  const [expandedNavGroup, setExpandedNavGroup] = useState('Overview')
   const [auditRows, setAuditRows] = useState([])
   const [auditLoading, setAuditLoading] = useState(false)
   const [auditError, setAuditError] = useState('')
@@ -3028,13 +3029,28 @@ export default function App() {
             ].map((group) => {
               const visibleItems = group.items.filter(([label, symbol, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase()))
               if (!visibleItems.length) return null
+              const isExpanded = navSearch.trim()
+                ? true
+                : expandedNavGroup === group.title
               return (
-                <div className="nav-group" key={group.title}>
-                  <span className="nav-group-title">{group.title}</span>
-                  {visibleItems.map(([label, symbol]) => (
+                <div className={`nav-group ${isExpanded ? 'expanded' : ''}`} key={group.title}>
+                  <button
+                    type="button"
+                    className="nav-group-toggle"
+                    aria-expanded={isExpanded}
+                    onClick={() => {
+                      if (navSearch.trim()) setNavSearch('')
+                      setExpandedNavGroup((current) => current === group.title ? '' : group.title)
+                    }}
+                  >
+                    <span className="nav-group-title">{group.title}</span>
+                    <span className={`nav-group-chevron ${isExpanded ? 'open' : ''}`} aria-hidden="true">⌄</span>
+                  </button>
+                  {isExpanded && visibleItems.map(([label, symbol]) => (
                     <button key={label} className={`nav-item ${activeTab === label ? 'active' : ''}`} onClick={() => {
                       if (label === 'Customers') { setSelectedCustomer(null); setCustomerFormOpen(false) }
                       if (label === 'Documents') { resetDocumentPreview(); setDocumentType('Quotation'); setDocumentSearch('') }
+                      setExpandedNavGroup(group.title)
                       setActiveTab(label)
                     }}>
                       <span className="nav-symbol">{symbol}</span>{label}
@@ -3048,7 +3064,7 @@ export default function App() {
             })}
             {navSearch.trim() && ![
               ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Payments', canManagePayments], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
-            ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}}
+            ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}
           </nav>
 
           <div className="sidebar-user">
@@ -4970,7 +4986,7 @@ export default function App() {
 
                     {selectedSale && ['Invoice', 'Receipt', 'Delivery Note'].includes(documentType) && (
                       <div className="document-preview-shell">
-                        <div className="document-preview-actions no-print"><span>{documentType} preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print {documentType.toLowerCase()}</button></div>
+                        <div className="document-preview-actions no-print"><span>{documentType} preview</span><button type="button" className="primary-action" onClick={printCurrentDocument} disabled={saleDetailsLoading || Boolean(saleDetailsError)}>Print {documentType.toLowerCase()}</button></div>
                         {saleDetailsLoading ? <div className="inventory-state">Loading sale items and payment records...</div> : saleDetailsError ? <div className="inventory-error">{saleDetailsError}</div> : (
                           <article className="document-print-area">
                             <header className="document-print-header">
