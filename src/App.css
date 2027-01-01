@@ -3009,3 +3009,5 @@ body {
   .erp-form-panel, .erp-list-panel, .erp-history-panel, .erp-receive-panel { padding:15px; }
   .erp-financial-row { flex-direction:column; }
 }
+
+.erp-review-note { max-width:520px; margin:12px 0 4px; }
