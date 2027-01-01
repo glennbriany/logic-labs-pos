@@ -26,6 +26,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [currentUserId, setCurrentUserId] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState('')
   const [form, setForm] = useState(initialForm)
@@ -50,6 +51,9 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     setLoading(true)
     setError('')
     try {
+      const authUser = await supabase.auth.getUser()
+      if (authUser.error) throw authUser.error
+      setCurrentUserId(authUser.data.user?.id || '')
       const setup = await supabase.rpc('initialize_financial_chart', { p_shop_id:shopId })
       if (setup.error) throw setup.error
       const generated = await supabase.rpc('ensure_financial_periods', { p_shop_id:shopId, p_as_of_date:today() })
@@ -241,6 +245,18 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     finally { setBusy(false) }
   }
 
+  async function withdrawEntry(entry) {
+    setBusy(true)
+    try {
+      const result = await supabase.rpc('withdraw_financial_entry',{ p_shop_id:shopId,p_entry_id:entry.id })
+      if (result.error) throw result.error
+      setNotice('Entry withdrawn to draft. Correct it and submit again within the correction window.')
+      await loadData()
+      editDraft({ ...entry,status:'draft' })
+    } catch (actionError) { setNotice(actionError.message || 'Unable to withdraw this entry.') }
+    finally { setBusy(false) }
+  }
+
   async function reviewEntry(entry,decision) {
     setBusy(true)
     try {
@@ -267,10 +283,26 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     const amount = Number(correctionAmount)
     const sourceLines = linesByEntry.get(correctionTarget.id) || []
     if (!Number.isSafeInteger(amount) || amount <= 0 || sourceLines.length < 2) { setNotice('Enter a valid amount. The selected journal must contain at least two lines.'); return }
+    const debitLines = sourceLines.filter((line) => Number(line.debit_ugx) > 0)
+    const creditLines = sourceLines.filter((line) => Number(line.credit_ugx) > 0)
+    if (!debitLines.length || !creditLines.length) { setNotice('The original journal is incomplete and cannot be corrected.'); return }
+    const allocate = (rows) => {
+      const sideTotal = rows.reduce((sum,line) => sum + Number(line.debit_ugx || line.credit_ugx || 0),0)
+      let allocated = 0
+      return rows.map((line,index) => {
+        const next = index === rows.length - 1
+          ? amount - allocated
+          : Math.round(amount * Number(line.debit_ugx || line.credit_ugx || 0) / sideTotal)
+        allocated += next
+        return { ...line,amount:next }
+      })
+    }
+    const debitsById = new Map(allocate(debitLines).map((line) => [line.id,line.amount]))
+    const creditsById = new Map(allocate(creditLines).map((line) => [line.id,line.amount]))
     const proposedLines = sourceLines.map((line) => ({
       account_id:line.account_id,description:line.description || correctionMemo,
-      debit_ugx:Number(line.debit_ugx) > 0 ? amount : 0,
-      credit_ugx:Number(line.credit_ugx) > 0 ? amount : 0,
+      debit_ugx:debitsById.get(line.id) || 0,
+      credit_ugx:creditsById.get(line.id) || 0,
     }))
     setBusy(true)
     try {
@@ -494,7 +526,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         </section>
       </div>
       <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Recent financial activity</h3><p>Latest drafts, submissions and posted records.</p></div><button onClick={() => setPage('Transactions')}>View all</button></div>
-        <EntryTable entries={data.entries.slice(0,8)} linesByEntry={linesByEntry} accountName={accountName} onEdit={editDraft} onSubmit={submitDraft} onReview={reviewEntry} onCorrect={startCorrection} canApprove={canApprove} busy={busy}/>
+        <EntryTable entries={data.entries.slice(0,8)} linesByEntry={linesByEntry} accountName={accountName} onEdit={editDraft} onSubmit={submitDraft} onReview={reviewEntry} onCorrect={startCorrection} onWithdraw={withdrawEntry} currentUserId={currentUserId} canApprove={canApprove} busy={busy}/>
       </section>
     </div>}
 
@@ -720,7 +752,7 @@ function StatementGroup({ title,accounts,total }) {
   </div>
 }
 
-function EntryTable({ entries,linesByEntry,accountName,onEdit,onSubmit,onReview,onCorrect,canApprove,busy }) {
+function EntryTable({ entries,linesByEntry,accountName,onEdit,onSubmit,onReview,onCorrect,onWithdraw,currentUserId,canApprove,busy }) {
   if (!entries.length) return <div className="fw-empty">No financial journal entries have been created.</div>
   return <div className="fw-table-wrap"><table className="fw-table">
     <thead><tr><th>Date</th><th>Reference</th><th>Description</th><th>Accounts</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
@@ -732,6 +764,7 @@ function EntryTable({ entries,linesByEntry,accountName,onEdit,onSubmit,onReview,
         <td><div className="fw-row-actions">
           {entry.status === 'draft' && <button onClick={() => onEdit(entry)}>Edit</button>}
           {entry.status === 'draft' && <button onClick={() => onSubmit(entry)} disabled={busy}>Submit</button>}
+          {entry.status === 'submitted' && currentUserId === entry.created_by && <button onClick={() => onWithdraw(entry)} disabled={busy}>Withdraw to edit</button>}
           {entry.status === 'submitted' && canApprove && <button onClick={() => onReview(entry,'approve')} disabled={busy}>Approve</button>}
           {entry.status === 'posted' && <button onClick={() => onCorrect(entry)}>Request correction</button>}
         </div></td></tr>
