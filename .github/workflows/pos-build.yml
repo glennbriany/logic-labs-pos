@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feature/pos-role-dashboard-audit-2027
+      - feature/suppliers-purchasing-finance-payroll-2027
 
 permissions:
   contents: read

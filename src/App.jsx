@@ -1,6 +1,9 @@
 
 import React, { useState, useEffect } from 'react'
 import { supabase } from './lib/supabase'
+import ErpModules from './ErpModules'
+import FinancialDashboard from './FinancialDashboard'
+import FinanceWorkspace from './FinanceWorkspace'
 import './App.css'
 
 const formatUGX = (amount) => {
@@ -3021,10 +3024,11 @@ export default function App() {
               { title: 'Overview', items: [['Overview', '▦', true]] },
               { title: 'Retail', items: [['Point of sale', '＋', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', '↗', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', '○', ['owner', 'manager'].includes(staff.role)]] },
               { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory]] },
-              { title: 'Finance', items: [['Payments', '¤', canManagePayments]] },
+              { title: 'Procurement', items: [['Suppliers', '♧', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Purchase Orders', '▣', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
+              { title: 'Finance', items: [['Payments', '¤', canManagePayments], ['Supplier Accounts', '▤', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Expenses', '−', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payroll', '▦', isOwnerOrManager], ['Finance Centre', '◈', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
               { title: 'Documents', items: [['Documents', '▧', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)]] },
               { title: 'People', items: [['Employee Management', '♙', isOwnerOrManager]] },
-              { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
+              { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Financial Analysis', '◉', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
               { title: 'Settings', items: [['Settings', '⚙', true]] },
             ].map((group) => {
               const visibleItems = group.items.filter(([label, symbol, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase()))
@@ -3063,7 +3067,7 @@ export default function App() {
               )
             })}
             {navSearch.trim() && ![
-              ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Payments', canManagePayments], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
+              ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Suppliers', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Purchase Orders', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payments', canManagePayments], ['Supplier Accounts', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Expenses', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payroll', isOwnerOrManager], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
             ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}
           </nav>
 
@@ -3122,6 +3126,20 @@ export default function App() {
                               ? 'Review previous sales and payment records.'
                               : activeTab === 'Payments'
                                 ? 'Record deposits, correct payment entries and reverse mistakes.'
+                              : activeTab === 'Suppliers'
+                                ? 'Register suppliers and maintain their business contact details.'
+                              : activeTab === 'Purchase Orders'
+                                ? 'Create purchase orders, track delivery and receive goods into stock.'
+                              : activeTab === 'Supplier Accounts'
+                                ? 'Record supplier invoices, payments and outstanding balances.'
+                              : activeTab === 'Expenses'
+                                ? 'Submit expenses for approval and record approved payments.'
+                              : activeTab === 'Payroll'
+                                ? 'Prepare employee payroll, review salary records and record payments.'
+                              : activeTab === 'Financial Analysis'
+                                ? 'Analyse cash received, payouts, payroll, supplier balances and operating costs.'
+                              : activeTab === 'Finance Centre'
+                                ? 'Manage the accounting ledger, opening balances, cash sessions, financial statements and corrections.'
                               : activeTab === 'Reports'
                                 ? 'Track revenue, sales performance and payment collections.'
                                 : activeTab === 'Employee Management'
@@ -3193,6 +3211,7 @@ export default function App() {
                         {!dashboardLoading && dashboardSales.length === 0 && <div className="inventory-state">No sales have been recorded yet.</div>}
                       </div>
                     </section>
+                    <FinancialDashboard shopId={staff.shopId} mode="overview" showPayroll={isOwnerOrManager} onOpenAnalysis={() => setActiveTab('Financial Analysis')} />
                   </>
                 ) : isTechnician ? (
                   <>
@@ -3270,18 +3289,7 @@ export default function App() {
                     </div>
                   </section>
                 )}
-                {dashboardSummary?.finance && (
-                  <section className="panel-card dashboard-finance-summary">
-                    <div className="panel-heading"><div><h2>Finance overview</h2><p>Confirmed collections, expenses awaiting approval and payroll obligations.</p></div></div>
-                    <div className="stats-grid">
-                      <article className="stat-card"><div className="stat-top"><span>Confirmed payments</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.confirmed_payments_ugx)}</strong></article>
-                      <article className="stat-card"><div className="stat-top"><span>Paid expenses</span><span className="stat-icon blue">¤</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.paid_expenses)}</strong></article>
-                      <article className="stat-card"><div className="stat-top"><span>Pending expenses</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.expenses_pending_approval_amount)}</strong><span className="stat-description">{dashboardSummary.finance.expenses_pending_approval_count} awaiting approval</span></article>
-                      <article className="stat-card"><div className="stat-top"><span>Payroll outstanding</span><span className="stat-icon purple">▤</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.payroll_outstanding)}</strong></article>
-                      <article className="stat-card"><div className="stat-top"><span>Pending payments</span><span className="stat-icon orange">…</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.pending_payments_ugx)}</strong><span className="stat-description">{dashboardSummary.finance.pending_payments_count} awaiting confirmation</span></article>
-                    </div>
-                  </section>
-                )}
+
               </>
             )}
 
@@ -5050,6 +5058,14 @@ export default function App() {
               </section>
             )}
 
+            {['Suppliers', 'Purchase Orders', 'Supplier Accounts', 'Expenses', 'Payroll'].includes(activeTab) && (
+              <ErpModules
+                activeTab={activeTab}
+                staff={staff}
+                onInventoryChanged={() => setInventoryRefresh((value) => value + 1)}
+              />
+            )}
+
             {activeTab === 'Settings' && (
               <section className="panel-card settings-page">
                 <div className="panel-heading"><div><h2>Shop and account settings</h2><p>Current workspace details and access information.</p></div></div>
@@ -5088,6 +5104,14 @@ export default function App() {
                   </div>
                 ) : <div className="inventory-state">No audit activity is available for this period.</div>}
               </section>
+            )}
+
+            {activeTab === 'Financial Analysis' && (
+              <FinancialDashboard shopId={staff.shopId} mode="analysis" showPayroll={isOwnerOrManager} />
+            )}
+
+            {activeTab === 'Finance Centre' && (
+              <FinanceWorkspace shopId={staff.shopId} role={staff.role} />
             )}
 
             {activeTab === 'Reports' && (
