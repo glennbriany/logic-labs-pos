@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/glennbriany/logic-labs-pos/releases/download/stagyon-stable/latest.json"
+      ]
+    }
+  }
+}
