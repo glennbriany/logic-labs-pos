@@ -192,14 +192,20 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
         setGoodsReceipts(receiptResult.data || [])
       } else if (activeTab === 'Supplier Accounts') {
         await loadBaseData()
-        const [invoiceResult, paymentResult] = await Promise.all([
+        const [invoiceResult, paymentResult, orderResult, receiptResult] = await Promise.all([
           supabase.from('supplier_invoices').select('*').eq('shop_id', shopId).order('invoice_date', { ascending: false }),
           supabase.from('supplier_payments').select('*').eq('shop_id', shopId).order('payment_date', { ascending: false }),
+          supabase.from('purchase_orders').select('*').eq('shop_id', shopId).order('created_at', { ascending: false }),
+          supabase.from('goods_received').select('*').eq('shop_id', shopId).order('created_at', { ascending: false }),
         ])
         if (invoiceResult.error) throw invoiceResult.error
         if (paymentResult.error) throw paymentResult.error
+        if (orderResult.error) throw orderResult.error
+        if (receiptResult.error) throw receiptResult.error
         setSupplierInvoices(invoiceResult.data || [])
         setSupplierPayments(paymentResult.data || [])
+        setPurchaseOrders(orderResult.data || [])
+        setGoodsReceipts(receiptResult.data || [])
       } else if (activeTab === 'Expenses') {
         const [expenseResult, historyResult] = await Promise.all([
           supabase.from('business_expenses').select('*').eq('shop_id', shopId).order('expense_date', { ascending: false }),
