@@ -356,34 +356,21 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
       return
     }
     await perform('order-save', async () => {
-      const header = await supabase.from('purchase_orders').insert({
-        shop_id: shopId,
-        supplier_id: orderForm.supplier_id,
-        order_number: 'AUTO',
-        order_date: today(),
-        expected_delivery_date: orderForm.expected_delivery_date || null,
-        status: 'draft',
-        subtotal,
-        discount,
-        total: subtotal - discount,
-        notes: orderForm.notes.trim() || null,
-        created_by: staff.userId,
-      }).select('id').single()
-      if (header.error) throw header.error
-      const items = validLines.map((line) => ({
-        purchase_order_id: header.data.id,
-        shop_id: shopId,
-        product_id: line.product_id || null,
-        description: line.description.trim(),
-        quantity: line.quantity,
-        unit_cost: line.unit_cost,
-        line_total: line.quantity * line.unit_cost,
-      }))
-      const itemResult = await supabase.from('purchase_order_items').insert(items)
-      if (itemResult.error) {
-        await supabase.from('purchase_orders').delete().eq('id', header.data.id).eq('shop_id', shopId)
-        throw itemResult.error
-      }
+      const result = await supabase.rpc('create_purchase_order', {
+        p_shop_id: shopId,
+        p_supplier_id: orderForm.supplier_id,
+        p_expected_delivery_date: orderForm.expected_delivery_date || null,
+        p_discount: discount,
+        p_notes: orderForm.notes.trim() || null,
+        p_items: validLines.map((line) => ({
+          product_id: line.product_id || null,
+          description: line.description.trim(),
+          quantity: line.quantity,
+          unit_cost: line.unit_cost,
+        })),
+      })
+      if (result.error) throw result.error
+      if (!result.data?.success) throw new Error('Purchase order was not saved.')
       setOrderForm({ supplier_id: '', expected_delivery_date: '', discount: '0', notes: '' })
       setPurchaseLines([{ product_id: '', description: '', quantity: '1', unit_cost: '' }])
     }, 'Purchase order saved as draft.')
