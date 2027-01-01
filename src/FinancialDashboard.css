@@ -78,3 +78,5 @@
 .fd-more { margin-top:12px; }
 @media(max-width:1000px) { .fd-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } .fd-columns { grid-template-columns:1fr; } }
 @media(max-width:680px) { .fd-heading { flex-direction:column; align-items:flex-start; } .fd-heading h2 { font-size:18px; } .fd-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; } .fd-metric { padding:10px; } .fd-metric strong { font-size:15px; } .fd-quick-totals { grid-template-columns:1fr 1fr; } .fd-quick-totals > div { padding:10px; } .fd-quick-totals > div:nth-child(3) { border-left:0; border-top:1px solid #edf0f4; } .fd-quick-totals > div:nth-child(4) { border-top:1px solid #edf0f4; } .fd-panel { padding:12px; } .fd-bar-row { grid-template-columns:60px minmax(25px,1fr) 87px; gap:6px; } .fd-periods { width:100%; } .fd-periods button { flex:1; } }
+
+.fd-bar-detail { grid-column:2 / 4; margin-top:-6px; color:#8993a3; font-size:8px; line-height:1.4; }
