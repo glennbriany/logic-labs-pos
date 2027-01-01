@@ -2884,3 +2884,128 @@ body {
   .document-workshop-section { break-inside: avoid !important; page-break-inside: avoid !important; }
   .document-print-area { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+
+/* Supplier, purchasing, expenses and payroll modules */
+.erp-module-page { display:flex; flex-direction:column; gap:18px; min-width:0; }
+.erp-module-intro {
+  display:flex; align-items:center; justify-content:space-between; gap:20px;
+  padding:22px 24px; border-left:3px solid #a91d32;
+}
+.erp-module-intro h2 { margin:7px 0 5px; color:#202b3b; font-size:20px; }
+.erp-module-intro p { margin:0; color:#778397; font-size:12px; line-height:1.6; }
+.erp-alert { margin:0; }
+.erp-success {
+  padding:12px 15px; border:1px solid #cfe6d7; background:#f1faf4;
+  color:#25643b; font-size:12px; line-height:1.5;
+}
+.erp-workspace {
+  display:grid; grid-template-columns:minmax(310px,.92fr) minmax(0,1.08fr);
+  gap:16px; align-items:start;
+}
+.erp-form-panel, .erp-list-panel, .erp-history-panel, .erp-receive-panel {
+  min-width:0; padding:20px; background:#fff; border:1px solid #e6ebf3;
+}
+.erp-form-grid {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px;
+  align-items:start; margin:14px 0;
+}
+.erp-field { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.erp-field > span { color:#657287; font-size:10px; font-weight:700; }
+.erp-field input, .erp-field select, .erp-field textarea {
+  box-sizing:border-box; width:100%; min-width:0; min-height:40px;
+  padding:9px 10px; border:1px solid #dce3ec; border-radius:5px;
+  color:#28364a; background:#fff; font:inherit; font-size:12px;
+}
+.erp-field textarea { resize:vertical; min-height:75px; }
+.erp-field-wide { grid-column:1/-1; }
+.erp-form-actions, .erp-row-actions {
+  display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin-top:13px;
+}
+.erp-summary-grid {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px;
+}
+.erp-summary-grid > article {
+  display:flex; flex-direction:column; gap:8px; min-width:0;
+  padding:16px; background:#fff; border:1px solid #e6ebf3;
+}
+.erp-summary-grid span { color:#7c8798; font-size:11px; }
+.erp-summary-grid strong { color:#1e2b40; font:700 20px 'Manrope',sans-serif; overflow-wrap:anywhere; }
+.erp-record-list { display:flex; flex-direction:column; gap:10px; margin-top:15px; }
+.erp-record-card {
+  display:flex; flex-direction:column; gap:11px; min-width:0;
+  padding:15px; border:1px solid #e7ecf2; background:#fff;
+}
+.erp-record-heading {
+  display:flex; align-items:flex-start; justify-content:space-between; gap:12px;
+}
+.erp-record-heading > div { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.erp-record-heading strong { color:#273449; font-size:13px; overflow-wrap:anywhere; }
+.erp-record-heading small, .erp-record-card p {
+  color:#7a8799; font-size:11px; line-height:1.5; overflow-wrap:anywhere;
+}
+.erp-record-card p { margin:0; }
+.erp-record-heading > span:last-child { flex-shrink:0; color:#67758a; font-size:10px; }
+.erp-row-actions { margin-top:0; }
+.erp-text-danger {
+  border:0; padding:8px 10px; background:transparent; color:#a91d32;
+  font:inherit; font-size:11px; font-weight:700; cursor:pointer;
+}
+.erp-status {
+  display:inline-flex; align-items:center; padding:5px 8px;
+  border:1px solid #e2e7ed; background:#f8fafc; color:#657287;
+  font-size:10px; text-transform:capitalize; white-space:nowrap;
+}
+.erp-status-approved, .erp-status-paid, .erp-status-received, .erp-status-completed, .erp-status-confirmed {
+  border-color:#cfe6d7; background:#f1faf4; color:#27633c;
+}
+.erp-status-pending_approval, .erp-status-partially_paid, .erp-status-partially_received, .erp-status-sent {
+  border-color:#f0dfbb; background:#fff9eb; color:#8a641c;
+}
+.erp-status-rejected, .erp-status-cancelled { border-color:#efd5d9; background:#fff5f6; color:#a22b3d; }
+.erp-lines-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; margin:18px 0 10px;
+}
+.erp-lines-heading h3 { margin:0; color:#29374b; font-size:13px; }
+.erp-line-editor, .erp-receive-line {
+  display:flex; flex-direction:column; gap:10px; padding:13px;
+  margin:10px 0; border:1px solid #e8edf3; background:#fafbfd;
+}
+.erp-line-total { color:#263449; font-size:12px; font-weight:800; text-align:right; }
+.erp-total-preview {
+  display:flex; flex-direction:column; justify-content:center; gap:6px;
+  min-height:55px; padding:10px 12px; border:1px solid #e4eaf1; background:#fafbfd;
+}
+.erp-total-preview span { color:#778397; font-size:10px; }
+.erp-total-preview strong { color:#a91d32; font-size:15px; }
+.erp-order-lines { padding-top:9px; border-top:1px solid #edf0f4; }
+.erp-financial-row {
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px;
+  color:#667489; font-size:11px;
+}
+.erp-financial-row strong { color:#273449; }
+.erp-inline-form {
+  display:flex; flex-direction:column; gap:10px; padding:13px;
+  border:1px solid #e7ecf2; background:#f9fbfd;
+}
+.erp-inline-form > form { display:flex; flex-direction:column; gap:10px; }
+.erp-inline-form .erp-form-grid { margin:0; }
+.erp-receive-panel { display:flex; flex-direction:column; gap:12px; }
+.erp-receive-panel > .panel-heading { margin-bottom:2px; }
+.erp-three-cols { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.erp-muted { color:#8a6b33 !important; }
+.erp-reject { color:#a22b3d; border-color:#ead2d7; }
+.erp-table-wrap { margin-top:12px; }
+.erp-history-panel { margin-top:2px; }
+@media (max-width:1050px) {
+  .erp-workspace { grid-template-columns:1fr; }
+}
+@media (max-width:700px) {
+  .erp-module-intro { flex-direction:column; align-items:flex-start; }
+  .erp-summary-grid { grid-template-columns:1fr; }
+  .erp-form-grid, .erp-three-cols { grid-template-columns:1fr; }
+  .erp-record-heading { flex-direction:column; }
+  .erp-record-heading > span:last-child { align-self:flex-start; }
+  .erp-form-panel, .erp-list-panel, .erp-history-panel, .erp-receive-panel { padding:15px; }
+  .erp-financial-row { flex-direction:column; }
+}
