@@ -416,7 +416,7 @@ begin
     select sale_number into v_sale_number from public.sales where id = v_payment.sale_id;
     v_cash_code := private.finance_cash_account_code(v_payment.method);
     perform private.post_financial_source_entry(
-      v_payment.shop_id,'pos_sale',v_payment.id,'payment:' || v_payment.id::text,
+      v_payment.shop_id,'pos_sale',v_payment.id,'payment:' || v_payment.id::text || ':amount:' || v_payment.amount_ugx::text || ':method:' || v_payment.method,
       coalesce(v_payment.received_at at time zone 'Africa/Kampala',v_payment.created_at at time zone 'Africa/Kampala')::date,
       'Customer payment for ' || coalesce(v_sale_number,'sale'),
       coalesce(v_payment.reference,v_payment.provider_transaction_id,v_sale_number),
@@ -796,13 +796,43 @@ as $function$ begin perform private.sync_financial_sale(new.id); return new; end
 create or replace function private.trg_financial_sync_payment()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
+declare
+  v_old_key text;
 begin
-  if new.status = 'confirmed' then
-    perform private.sync_financial_payment(new.id);
-  elsif tg_op = 'UPDATE' and old.status = 'confirmed' and new.status in ('reversed','refunded') then
-    perform private.reverse_financial_source_entry(new.shop_id,'payment:' || new.id::text,
-      coalesce((new.updated_at at time zone 'Africa/Kampala')::date,current_date),'Payment ' || new.status,new.received_by_user_id);
+  if tg_op = 'INSERT' then
+    if new.status = 'confirmed' then
+      perform private.sync_financial_payment(new.id);
+    end if;
+    return new;
   end if;
+
+  if tg_op = 'UPDATE' then
+    v_old_key := 'payment:' || old.id::text || ':amount:' || old.amount_ugx::text || ':method:' || old.method;
+
+    if old.status = 'confirmed' and new.status <> 'confirmed' then
+      perform private.reverse_financial_source_entry(
+        old.shop_id,v_old_key,
+        coalesce((new.updated_at at time zone 'Africa/Kampala')::date,current_date),
+        'Customer payment status changed to ' || new.status,old.received_by_user_id
+      );
+    elsif new.status = 'confirmed' and (
+      old.status <> 'confirmed'
+      or old.amount_ugx <> new.amount_ugx
+      or old.method <> new.method
+    ) then
+      if old.status = 'confirmed' and (
+        old.amount_ugx <> new.amount_ugx or old.method <> new.method
+      ) then
+        perform private.reverse_financial_source_entry(
+          old.shop_id,v_old_key,
+          coalesce((new.updated_at at time zone 'Africa/Kampala')::date,current_date),
+          'Customer payment corrected',old.received_by_user_id
+        );
+      end if;
+      perform private.sync_financial_payment(new.id);
+    end if;
+  end if;
+
   return new;
 end;
 $function$;
@@ -913,7 +943,7 @@ for each row execute function private.trg_financial_sync_sale();
 
 drop trigger if exists finance_post_customer_payments on public.payments;
 create trigger finance_post_customer_payments
-after insert or update of status on public.payments
+after insert or update of status, amount_ugx, method on public.payments
 for each row execute function private.trg_financial_sync_payment();
 
 drop trigger if exists finance_post_goods_received on public.goods_received;
@@ -1151,7 +1181,7 @@ begin
   where p.shop_id = p_shop_id and p.status = 'confirmed'
     and not exists (
       select 1 from public.financial_journal_entries e
-      where e.shop_id = p_shop_id and e.source_key = 'payment:' || p.id::text
+      where e.shop_id = p_shop_id and e.source_key = 'payment:' || p.id::text || ':amount:' || p.amount_ugx::text || ':method:' || p.method
     );
 
   select count(*),count(*) filter (
@@ -1188,26 +1218,5 @@ $function$;
 revoke all on function public.get_financial_source_health(uuid) from public,anon;
 grant execute on function public.get_financial_source_health(uuid) to authenticated;
 
--- Back up period generation with a daily Kampala-time schedule. Periods stay in draft until an authorized close.
-create extension if not exists pg_cron;
-
-do $function$
-declare
-  v_job_id bigint;
-begin
-  if to_regclass('cron.job') is not null then
-    select jobid into v_job_id from cron.job where jobname = 'stagyon-finance-period-generation';
-    if v_job_id is not null then
-      perform cron.unschedule(v_job_id);
-    end if;
-    perform cron.schedule(
-      'stagyon-finance-period-generation',
-      '15 21 * * *',
-      $command$select private.generate_financial_periods_for_all_shops((now() at time zone 'Africa/Kampala')::date);$command$
-    );
-  end if;
-end;
-$function$;
-
--- Create historical posting periods after the new accounting calendar is configured.
+-- Historical periods are generated immediately, and the Finance Centre refreshes the calendar when opened.
 select private.generate_financial_periods_for_all_shops((now() at time zone 'Africa/Kampala')::date);
