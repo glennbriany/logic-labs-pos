@@ -609,8 +609,11 @@ begin
   select count(*) into v_pending from public.financial_journal_entries
   where shop_id=p_shop_id and entry_date between v_period.start_date and v_period.end_date and status in ('draft','submitted');
   if v_pending>0 then raise exception 'Resolve all draft and submitted financial entries before closing this period'; end if;
-  select count(*) into v_pending_corrections from public.financial_correction_requests
-    where shop_id=p_shop_id and status='pending' and created_at::date<=v_period.end_date;
+  select count(*) into v_pending_corrections
+    from public.financial_correction_requests r
+    join public.financial_journal_entries e on e.id=r.journal_entry_id and e.shop_id=r.shop_id
+    where r.shop_id=p_shop_id and r.status='pending'
+      and e.entry_date between v_period.start_date and v_period.end_date;
   if v_pending_corrections>0 then raise exception 'Resolve all pending financial correction requests before closing this period'; end if;
   select count(*) into v_open_sessions from public.financial_cash_sessions
     where shop_id=p_shop_id and status='open' and opened_at::date<=v_period.end_date;
