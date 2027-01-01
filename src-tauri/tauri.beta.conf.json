@@ -1,0 +1,27 @@
+{
+  "productName": "Stagyon POS Beta",
+  "identifier": "com.logiclabs.stagyonpos.beta",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Stagyon POS Beta",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 1080,
+        "minHeight": 720,
+        "center": true
+      }
+    ]
+  },
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/glennbriany/logic-labs-pos/releases/download/stagyon-beta/latest.json"
+      ]
+    }
+  }
+}
