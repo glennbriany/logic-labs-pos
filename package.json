@@ -10,7 +10,8 @@
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
-    "desktop:build:beta": "tauri build --config src-tauri/tauri.beta.conf.json"
+    "desktop:build:beta": "tauri build --config src-tauri/tauri.beta.conf.json",
+    "desktop:stable:dev": "tauri dev --config src-tauri/tauri.stable.conf.json"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
