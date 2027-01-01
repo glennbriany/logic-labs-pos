@@ -2911,6 +2911,7 @@ body {
   align-items:start; margin:14px 0;
 }
 .erp-field { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.erp-form-hint { margin:-6px 0 4px; color:#778397; font-size:11px; line-height:1.55; }
 .erp-field > span { color:#657287; font-size:10px; font-weight:700; }
 .erp-field input, .erp-field select, .erp-field textarea {
   box-sizing:border-box; width:100%; min-width:0; min-height:40px;
