@@ -105,7 +105,7 @@ begin
   loop
     insert into public.purchase_order_items (
       purchase_order_id, shop_id, product_id, description,
-      quantity, unit_cost, line_total
+      quantity, unit_cost
     )
     values (
       v_order_id,
@@ -113,8 +113,7 @@ begin
       nullif(v_line ->> 'product_id','')::uuid,
       trim(v_line ->> 'description'),
       (v_line ->> 'quantity')::numeric,
-      (v_line ->> 'unit_cost')::numeric,
-      (v_line ->> 'quantity')::numeric * (v_line ->> 'unit_cost')::numeric
+      (v_line ->> 'unit_cost')::numeric
     );
   end loop;
 
