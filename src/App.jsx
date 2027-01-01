@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react'
 import { supabase } from './lib/supabase'
+import ErpModules from './ErpModules'
 import './App.css'
 
 const formatUGX = (amount) => {
@@ -3021,7 +3022,8 @@ export default function App() {
               { title: 'Overview', items: [['Overview', '▦', true]] },
               { title: 'Retail', items: [['Point of sale', '＋', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', '↗', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', '○', ['owner', 'manager'].includes(staff.role)]] },
               { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory]] },
-              { title: 'Finance', items: [['Payments', '¤', canManagePayments]] },
+              { title: 'Procurement', items: [['Suppliers', '♧', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Purchase Orders', '▣', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
+              { title: 'Finance', items: [['Payments', '¤', canManagePayments], ['Supplier Accounts', '▤', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Expenses', '−', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payroll', '▦', isOwnerOrManager]] },
               { title: 'Documents', items: [['Documents', '▧', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)]] },
               { title: 'People', items: [['Employee Management', '♙', isOwnerOrManager]] },
               { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
@@ -3063,7 +3065,7 @@ export default function App() {
               )
             })}
             {navSearch.trim() && ![
-              ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Payments', canManagePayments], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
+              ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Suppliers', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Purchase Orders', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payments', canManagePayments], ['Supplier Accounts', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Expenses', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Payroll', isOwnerOrManager], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
             ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}
           </nav>
 
@@ -3122,6 +3124,16 @@ export default function App() {
                               ? 'Review previous sales and payment records.'
                               : activeTab === 'Payments'
                                 ? 'Record deposits, correct payment entries and reverse mistakes.'
+                              : activeTab === 'Suppliers'
+                                ? 'Register suppliers and maintain their business contact details.'
+                              : activeTab === 'Purchase Orders'
+                                ? 'Create purchase orders, track delivery and receive goods into stock.'
+                              : activeTab === 'Supplier Accounts'
+                                ? 'Record supplier invoices, payments and outstanding balances.'
+                              : activeTab === 'Expenses'
+                                ? 'Submit expenses for approval and record approved payments.'
+                              : activeTab === 'Payroll'
+                                ? 'Prepare employee payroll, review salary records and record payments.'
                               : activeTab === 'Reports'
                                 ? 'Track revenue, sales performance and payment collections.'
                                 : activeTab === 'Employee Management'
@@ -5048,6 +5060,14 @@ export default function App() {
                   </div>
                 </div>
               </section>
+            )}
+
+            {['Suppliers', 'Purchase Orders', 'Supplier Accounts', 'Expenses', 'Payroll'].includes(activeTab) && (
+              <ErpModules
+                activeTab={activeTab}
+                staff={staff}
+                onInventoryChanged={() => setInventoryRefresh((value) => value + 1)}
+              />
             )}
 
             {activeTab === 'Settings' && (
