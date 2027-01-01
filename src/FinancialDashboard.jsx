@@ -209,6 +209,7 @@ export default function FinancialDashboard({ shopId, mode = 'overview', showPayr
   const monthExpenses = total(finance.ledger.filter((p) => p.flow === 'out' && p.category === 'Business expenses' && p.date.startsWith(month)))
   const monthRefunds = total(finance.ledger.filter((p) => p.flow === 'out' && p.category === 'Customer refunds' && p.date.startsWith(month)))
   const maxSpend = Math.max(1, ...finance.dayRows.map((p) => p.amount))
+  const lastSevenDays = finance.dayRows.slice(-7)
 
   if (loading) return <section className="financial-dashboard fd-loading">Loading financial records...</section>
   if (error) return <section className="financial-dashboard"><div className="fd-error">{error}</div></section>
@@ -236,9 +237,9 @@ export default function FinancialDashboard({ shopId, mode = 'overview', showPayr
       <div><span>Customer refunds this month</span><strong>{money(monthRefunds)}</strong></div>
     </div>
     <div className="fd-columns">
-      <section className="fd-panel"><header><div><h3>Daily money paid out</h3><p>Payroll, supplier, expense and refund payments for the last 14 days.</p></div><strong>{money(total(finance.dayRows))}</strong></header>
-        <div className="fd-bars">{finance.dayRows.slice(-7).reverse().map((day) => <div className="fd-bar-row" key={day.key}><time>{dateLabel(day.key)}</time><div><span style={{ width: (day.amount / maxSpend * 100) + '%' }} /></div><strong>{money(day.amount)}</strong></div>)}</div>
-        <div className="fd-key"><span>Payroll {money(total(finance.dayRows, 'payroll'))}</span><span>Suppliers {money(total(finance.dayRows, 'suppliers'))}</span><span>Expenses {money(total(finance.dayRows, 'expenses'))}</span><span>Refunds {money(total(finance.dayRows, 'refunds'))}</span></div>
+      <section className="fd-panel"><header><div><h3>Daily money paid out</h3><p>Payroll, supplier, expense and refund payments for the last 14 days.</p></div><strong>{money(total(lastSevenDays))}</strong></header>
+        <div className="fd-bars">{finance.dayRows.slice(-7).reverse().map((day) => <div className="fd-bar-row" key={day.key}><time>{dateLabel(day.key)}</time><div><span style={{ width: (day.amount / maxSpend * 100) + '%' }} /></div><strong>{money(day.amount)}</strong><small className="fd-bar-detail">Payroll {money(day.payroll)} · Suppliers {money(day.suppliers)} · Expenses {money(day.expenses)} · Refunds {money(day.refunds)}</small></div>)}</div>
+        <div className="fd-key"><span>Payroll {money(total(lastSevenDays, 'payroll'))}</span><span>Suppliers {money(total(lastSevenDays, 'suppliers'))}</span><span>Expenses {money(total(lastSevenDays, 'expenses'))}</span><span>Refunds {money(total(lastSevenDays, 'refunds'))}</span></div>
       </section>
       <section className="fd-panel"><header><div><h3>Upcoming payments and overdue balances</h3><p>Approved amounts still waiting to be paid.</p></div><strong>{finance.obligations.length} items</strong></header>
         {finance.obligations.slice(0, 9).map((p) => <article className="fd-obligation" key={p.id}><div><strong>{p.who}</strong><small>{p.kind} · {p.reference}</small><small>{p.detail}</small><Due date={p.due} today={today} /></div><b>{money(p.amount)}</b></article>)}
