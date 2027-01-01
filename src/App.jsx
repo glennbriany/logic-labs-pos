@@ -639,6 +639,7 @@ export default function App() {
     }
     setRepairMessage(`Repair opened successfully. Reference: ${data?.repair_number || 'recorded'}.`)
     setRepairUnit(null)
+    setRepairTechnicianId('')
     setRepairIssue('')
     setRepairNotes('')
     setRepairSerialSearch('')
@@ -667,7 +668,37 @@ export default function App() {
     loadRepairs()
   }
 
-  async function handleCompleteRepair(event) {  async function handleAssignRepairTechnician() {
+  async function handleCompleteRepair(event) {
+    event.preventDefault()
+    if (!selectedRepair) return
+    if (!repairWork.trim()) {
+      setRepairError('Describe the repair work completed.')
+      return
+    }
+    setRepairLoading(true)
+    setRepairError('')
+    const { data, error } = await supabase.rpc('complete_repair', {
+      p_shop_id: staff.shopId,
+      p_repair_id: selectedRepair.id,
+      p_repair_cost_ugx: Math.max(0, Math.round(Number(repairCost || 0))),
+      p_final_condition: repairFinalCondition.trim(),
+      p_repair_work: repairWork.trim(),
+      p_final_status: repairFinalStatus,
+      p_notes: null,
+    })
+    setRepairLoading(false)
+    if (error) {
+      setRepairError(error.message)
+      return
+    }
+    setRepairMessage(`Repair ${data?.repair_number || ''} completed successfully.`)
+    setSelectedRepair(null)
+    setRepairWork('')
+    setRepairDiagnosis('')
+    loadRepairs()
+  }
+
+  async function handleAssignRepairTechnician() {
     if (!selectedRepair || !repairTechnicianId) {
       setRepairError('Select an active Technician before assigning this repair.')
       return
@@ -711,36 +742,6 @@ export default function App() {
     }
     setRepairMessage('Repair cancelled. The previous laptop status has been restored.')
     setSelectedRepair(null)
-    loadRepairs()
-  }
-
-
-    event.preventDefault()
-    if (!selectedRepair) return
-    if (!repairWork.trim()) {
-      setRepairError('Describe the repair work completed.')
-      return
-    }
-    setRepairLoading(true)
-    setRepairError('')
-    const { data, error } = await supabase.rpc('complete_repair', {
-      p_shop_id: staff.shopId,
-      p_repair_id: selectedRepair.id,
-      p_repair_cost_ugx: Math.max(0, Math.round(Number(repairCost || 0))),
-      p_final_condition: repairFinalCondition.trim(),
-      p_repair_work: repairWork.trim(),
-      p_final_status: repairFinalStatus,
-      p_notes: null,
-    })
-    setRepairLoading(false)
-    if (error) {
-      setRepairError(error.message)
-      return
-    }
-    setRepairMessage(`Repair ${data?.repair_number || ''} completed successfully.`)
-    setSelectedRepair(null)
-    setRepairWork('')
-    setRepairDiagnosis('')
     loadRepairs()
   }
 
@@ -2763,7 +2764,7 @@ export default function App() {
             {[
               { title: 'Overview', items: [['Overview', '▦', true]] },
               { title: 'Retail', items: [['Point of sale', '＋', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', '↗', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', '○', ['owner', 'manager'].includes(staff.role)]] },
-              { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs || isAccountant], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory]] },
+              { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory]] },
               { title: 'Finance', items: [['Payments', '¤', canManagePayments]] },
               { title: 'People', items: [['Employee Management', '♙', isOwnerOrManager]] },
               { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
@@ -2788,19 +2789,9 @@ export default function App() {
                 </div>
               )
             })}
-            {!navSearch.trim() && null}
             {navSearch.trim() && ![
-              'Overview','Point of sale','Sales history','Customers','Inventory','Stock Management','Receive Stock','Stock Adjustments','Stock Transfers','Repairs','Returns','Laptop History','Payments','Employee Management','Reports','Audit Activity','Settings'
-            ].some((label) => label.toLowerCase().includes(navSearch.trim().toLowerCase()) && (
-              (label === 'Overview' || ['Inventory','Stock Management','Settings'].includes(label)) ||
-              (label === 'Point of sale' || label === 'Sales history' || ['owner','manager','accountant'].includes(staff.role)) &&
-                (label !== 'Customers' || ['owner','manager'].includes(staff.role)) ||
-              (label === 'Repairs' && (canManageRepairs || isAccountant)) ||
-              (label === 'Returns' && (canProcessReturns || isAccountant)) ||
-              (label === 'Laptop History' && canViewHistory) ||
-              (label === 'Payments' && canManagePayments) ||
-              (label === 'Employee Management' && isOwnerOrManager)
-            )) && <p className="nav-no-results">No matching features</p>}
+              ['Overview', true], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Payments', canManagePayments], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
+            ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}}
           </nav>
 
           <div className="sidebar-user">
@@ -2932,12 +2923,12 @@ export default function App() {
                   <>
                     <div className="stats-grid">
                       <article className="stat-card">
-                        <div className="stat-top"><span>Repairs waiting</span><span className="stat-icon orange">!</span></div>
+                        <div className="stat-top"><span>Open repairs</span><span className="stat-icon orange">!</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairsWaiting}</strong>
                         <span className="stat-description">Waiting for repair work</span>
                       </article>
                       <article className="stat-card">
-                        <div className="stat-top"><span>In progress</span><span className="stat-icon blue">⌕</span></div>
+                        <div className="stat-top"><span>Assigned to me</span><span className="stat-icon blue">⌕</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairsInProgress}</strong>
                         <span className="stat-description">Currently being worked on</span>
                       </article>
@@ -2968,7 +2959,7 @@ export default function App() {
                               <tr key={repair.id}>
                                 <td>{repair.repair_number || repair.id}</td>
                                 <td>{String(repair.status || '').replaceAll('_', ' ')}</td>
-                                <td>{repair.issue || repair.problem || 'No issue recorded'}</td>
+                                <td>{repair.issue_description || 'No issue recorded'}</td>
                                 <td>{repair.created_at ? new Date(repair.created_at).toLocaleString() : '—'}</td>
                               </tr>
                             ))}
@@ -2990,6 +2981,29 @@ export default function App() {
                       <article className="stat-card"><div className="stat-top"><span>Low stock</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{dashboardSummary.inventory.low_stock_products}</strong></article>
                       <article className="stat-card"><div className="stat-top"><span>Out of stock</span><span className="stat-icon purple">−</span></div><strong className="stat-number">{dashboardSummary.inventory.out_of_stock_products}</strong></article>
                       {dashboardSummary.people && <article className="stat-card"><div className="stat-top"><span>Active employees</span><span className="stat-icon blue">♙</span></div><strong className="stat-number">{dashboardSummary.people.active_employees}</strong></article>}
+                    </div>
+                  </section>
+                )}
+                {dashboardSummary?.workshop && (
+                  <section className="panel-card dashboard-workshop-summary">
+                    <div className="panel-heading"><div><h2>Workshop overview</h2><p>Current service workload and completed repair records.</p></div></div>
+                    <div className="stats-grid">
+                      <article className="stat-card"><div className="stat-top"><span>Open repairs</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{dashboardSummary.workshop.open_repairs}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Assigned to me</span><span className="stat-icon blue">⌕</span></div><strong className="stat-number">{dashboardSummary.workshop.assigned_to_me}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Waiting for parts</span><span className="stat-icon purple">…</span></div><strong className="stat-number">{dashboardSummary.workshop.waiting_for_parts}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Completed repairs</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{dashboardSummary.workshop.completed_repairs}</strong></article>
+                    </div>
+                  </section>
+                )}
+                {dashboardSummary?.finance && (
+                  <section className="panel-card dashboard-finance-summary">
+                    <div className="panel-heading"><div><h2>Finance overview</h2><p>Confirmed collections, expenses awaiting approval and payroll obligations.</p></div></div>
+                    <div className="stats-grid">
+                      <article className="stat-card"><div className="stat-top"><span>Confirmed payments</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.confirmed_payments_ugx)}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Paid expenses</span><span className="stat-icon blue">¤</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.paid_expenses)}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Pending expenses</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.expenses_pending_approval_amount)}</strong><span className="stat-description">{dashboardSummary.finance.expenses_pending_approval_count} awaiting approval</span></article>
+                      <article className="stat-card"><div className="stat-top"><span>Payroll outstanding</span><span className="stat-icon purple">▤</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.payroll_outstanding)}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Pending payments</span><span className="stat-icon orange">…</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.pending_payments_ugx)}</strong><span className="stat-description">{dashboardSummary.finance.pending_payments_count} awaiting confirmation</span></article>
                     </div>
                   </section>
                 )}
