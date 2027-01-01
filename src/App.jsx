@@ -845,7 +845,7 @@ export default function App() {
             : Promise.resolve({ data: [], error: null }),
           workshopAccess
             ? supabase.from('repairs')
-                .select('id, repair_number, status, issue_description, diagnosis, repair_work, repair_cost_ugx, final_condition, opened_at, completed_at, created_at, technician_user_id, inventory_units(serial_number, products(title, brand, model, sku))')
+                .select('id, repair_number, status, issue_description, diagnosis, repair_work, repair_cost_ugx, final_condition, notes, opened_at, completed_at, created_at, technician_user_id, inventory_units(serial_number, products(title, brand, model, sku))')
                 .eq('shop_id', staff.shopId)
                 .order('created_at', { ascending: false }).limit(100)
             : Promise.resolve({ data: [], error: null }),
@@ -3034,6 +3034,7 @@ export default function App() {
                   {visibleItems.map(([label, symbol]) => (
                     <button key={label} className={`nav-item ${activeTab === label ? 'active' : ''}`} onClick={() => {
                       if (label === 'Customers') { setSelectedCustomer(null); setCustomerFormOpen(false) }
+                      if (label === 'Documents') { resetDocumentPreview(); setDocumentType('Quotation'); setDocumentSearch('') }
                       setActiveTab(label)
                     }}>
                       <span className="nav-symbol">{symbol}</span>{label}
@@ -4897,7 +4898,14 @@ export default function App() {
                         <div className="panel-heading"><div><h2>{documentType}</h2><p>Select a saved sale to generate this document.</p></div><span className="record-count">{documentSales.length} sales</span></div>
                         <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search sale number, customer or phone..." aria-label="Search sales for documents" /></div>
                         <div className="document-record-list">
-                          {documentSales.filter((sale) => [sale.sale_number, sale.customer_name, sale.customer_phone].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((sale) => (
+                          {documentSales.filter((sale) => {
+                            const validForType = documentType === 'Receipt'
+                              ? Number(sale.amount_paid_ugx || 0) > 0
+                              : documentType === 'Delivery Note'
+                                ? sale.status === 'completed'
+                                : !['draft', 'cancelled'].includes(String(sale.status || '').toLowerCase())
+                            return validForType && [sale.sale_number, sale.customer_name, sale.customer_phone].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))
+                          }).map((sale) => (
                             <button type="button" key={sale.id} className={`document-record-row ${selectedSale?.id === sale.id ? 'selected' : ''}`} onClick={() => openDocumentSale(sale, documentType)}>
                               <span><strong>{sale.sale_number}</strong><small>{sale.customer_name || sale.customer_phone || 'Walk-in customer'} · {new Date(sale.created_at).toLocaleDateString()}</small></span>
                               <b>{formatUGX(sale.total_ugx)}</b>
@@ -4913,12 +4921,12 @@ export default function App() {
                         <div className="panel-heading"><div><h2>Credit note</h2><p>Select a processed return to print its refund record.</p></div></div>
                         <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search return number or reason..." /></div>
                         <div className="document-record-list">
-                          {documentReturns.filter((item) => [item.return_number, item.reason].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((item) => (
+                          {documentReturns.filter((item) => item.processed_at && [item.return_number, item.reason].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((item) => (
                             <button type="button" key={item.id} className={`document-record-row ${selectedDocumentReturn?.id === item.id ? 'selected' : ''}`} onClick={() => openDocumentReturn(item)}>
                               <span><strong>{item.return_number}</strong><small>{item.reason || 'Customer return'} · {item.status}</small></span><b>{formatUGX(item.refund_amount_ugx)}</b>
                             </button>
                           ))}
-                          {!documentReturns.length && <div className="inventory-state">No processed returns are available.</div>}
+                          {!documentReturns.some((item) => item.processed_at) && <div className="inventory-state">No processed returns are available.</div>}
                         </div>
                       </>
                     )}
@@ -4928,12 +4936,12 @@ export default function App() {
                         <div className="panel-heading"><div><h2>{documentType}</h2><p>Select a Workshop case to print its service paperwork.</p></div><span className="record-count">{documentRepairs.length} cases</span></div>
                         <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search repair number, serial or status..." /></div>
                         <div className="document-record-list">
-                          {documentRepairs.filter((repair) => [repair.repair_number, repair.inventory_units?.serial_number, repair.status].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((repair) => (
+                          {documentRepairs.filter((repair) => (documentType !== 'Service Report' || repair.status === 'completed') && [repair.repair_number, repair.inventory_units?.serial_number, repair.status].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((repair) => (
                             <button type="button" key={repair.id} className={`document-record-row ${selectedDocumentRepair?.id === repair.id ? 'selected' : ''}`} onClick={() => openDocumentRepair(repair, documentType)}>
                               <span><strong>{repair.repair_number}</strong><small>{repair.inventory_units?.products?.title || 'Device'} · {repair.inventory_units?.serial_number || 'No serial'} · {String(repair.status).replaceAll('_', ' ')}</small></span><b>{repair.opened_at ? new Date(repair.opened_at).toLocaleDateString() : '—'}</b>
                             </button>
                           ))}
-                          {!documentRepairs.length && <div className="inventory-state">No Workshop records are available to this account.</div>}
+                          {!documentRepairs.filter((repair) => documentType !== 'Service Report' || repair.status === 'completed').length && <div className="inventory-state">No Workshop records are available for this document type.</div>}
                         </div>
                       </>
                     )}
