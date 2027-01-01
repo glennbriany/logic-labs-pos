@@ -1084,7 +1084,7 @@ begin
 
   v_year := extract(year from p_as_of_date)::integer;
   v_financial_year_start := make_date(v_year,v_month,least(v_day,extract(day from (make_date(v_year,v_month,1) + interval '1 month - 1 day'))::integer));
-  if v_financial_year_start >= p_as_of_date then
+  if v_financial_year_start > p_as_of_date then
     v_year := v_year - 1;
     v_financial_year_start := make_date(v_year,v_month,least(v_day,extract(day from (make_date(v_year,v_month,1) + interval '1 month - 1 day'))::integer));
   end if;
@@ -1189,7 +1189,7 @@ begin
   )
   into v_sale_lines,v_uncosted_sale_lines
   from public.sale_items si
-  join public.sales s on s.id = si.sale_id and s.shop_id = p_shop_id and s.status = 'completed'
+  join public.sales s on s.id = si.sale_id and s.shop_id = p_shop_id and s.status in ('completed','partially_paid')
   left join public.products p on p.id = si.product_id
   left join public.inventory_units i on i.id = si.inventory_unit_id;
 
