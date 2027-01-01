@@ -843,7 +843,7 @@ export default function App() {
             .order('created_at', { ascending: false }).limit(100),
           commercialAccess
             ? supabase.from('sales')
-                .select('id, sale_number, status, subtotal_ugx, discount_ugx, tax_ugx, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name, customer_phone, payments(method, status, amount_ugx, reference, received_at)')
+                .select('id, sale_number, status, subtotal_ugx, discount_ugx, tax_ugx, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name, customer_phone, payments(receipt_number, method, status, amount_ugx, reference, received_at)')
                 .eq('shop_id', staff.shopId)
                 .order('created_at', { ascending: false }).limit(100)
             : Promise.resolve({ data: [], error: null }),
@@ -1271,7 +1271,7 @@ export default function App() {
             id, sale_number, status, subtotal_ugx, discount_ugx,
             tax_ugx, total_ugx, amount_paid_ugx, created_at,
             completed_at, customer_name, customer_phone,
-            payments (method, status, amount_ugx)
+            payments (receipt_number, method, status, amount_ugx)
           `)
           .eq('shop_id', staff.shopId)
           .order('created_at', { ascending: false })
@@ -1600,7 +1600,7 @@ export default function App() {
     await openSaleDetails(data || selectedSale)
     const { data: rows, error: rowsError } = await supabase
       .from('sales')
-      .select('id, sale_number, status, subtotal_ugx, discount_ugx, tax_ugx, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name, customer_phone, payments (method, status, amount_ugx)')
+      .select('id, sale_number, status, subtotal_ugx, discount_ugx, tax_ugx, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name, customer_phone, payments (receipt_number, method, status, amount_ugx)')
       .eq('shop_id', staff.shopId)
       .order('created_at', { ascending: false })
       .limit(200)
@@ -5261,9 +5261,10 @@ export default function App() {
                               </td>
                               <td>{new Date(sale.created_at).toLocaleString()}</td>
                               <td>
-                                {[...new Set((sale.payments || [])
+                                <div>{[...new Set((sale.payments || [])
                                   .map((payment) => String(payment.method || '').replaceAll('_', ' '))
-                                  .filter(Boolean))].join(', ') || '—'}
+                                  .filter(Boolean))].join(', ') || '—'}</div>
+                                {(sale.payments || []).some((payment) => payment.receipt_number) && <small>Receipts: {[...new Set((sale.payments || []).map((payment) => payment.receipt_number).filter(Boolean))].join(', ')}</small>}
                               </td>
                               <td className="price-cell">{formatUGX(sale.total_ugx)}</td>
                               <td>{formatUGX(sale.amount_paid_ugx)}</td>
