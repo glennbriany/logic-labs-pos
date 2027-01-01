@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches:
+      - main
       - feature/pos-role-dashboard-audit-2027
       - feature/suppliers-purchasing-finance-payroll-2027
 
