@@ -287,11 +287,11 @@ using (bucket_id='finance-documents' and (storage.foldername(name))[1] ~* '^[0-9
   and public.has_shop_role(((storage.foldername(name))[1])::uuid,array['owner','manager','accountant']::text[]));
 drop policy if exists "finance documents storage insert" on storage.objects;
 create policy "finance documents storage insert" on storage.objects for insert to authenticated
-with check (bucket_id='finance-documents' and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+with check (bucket_id='finance-documents' and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   and public.has_shop_role(((storage.foldername(name))[1])::uuid,array['owner','manager','accountant']::text[]));
 drop policy if exists "finance documents storage delete" on storage.objects;
 create policy "finance documents storage delete" on storage.objects for delete to authenticated
-using (bucket_id='finance-documents' and (storage.foldername(name))[1] ~* '^[0-9a-f-]{36}$'
+using (bucket_id='finance-documents' and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   and public.has_shop_role(((storage.foldername(name))[1])::uuid,array['owner','manager']::text[]));
 
 create or replace function private.initialize_financial_chart(p_shop_id uuid)
@@ -728,4 +728,3 @@ grant execute on function private.withdraw_financial_entry(uuid,uuid) to authent
 revoke all on function public.withdraw_financial_entry(uuid,uuid) from public,anon;
 grant execute on function public.withdraw_financial_entry(uuid,uuid) to authenticated;
 
-  and public.has_shop_role(((storage.foldername(name))[1])::uuid,array['owner','manager','accountant']::text[]));
