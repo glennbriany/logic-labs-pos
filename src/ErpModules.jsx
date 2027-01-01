@@ -285,11 +285,10 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
         payment_terms: supplierForm.payment_terms.trim() || null,
         products_supplied: supplierForm.products_supplied.trim() || null,
         notes: supplierForm.notes.trim() || null,
-        created_by: staff.userId,
       }
       const result = editingSupplierId
         ? await supabase.from('suppliers').update(payload).eq('id', editingSupplierId).eq('shop_id', shopId)
-        : await supabase.from('suppliers').insert(payload)
+        : await supabase.from('suppliers').insert({ ...payload, created_by: staff.userId })
       if (result.error) throw result.error
       resetSupplierForm()
     }, editingSupplierId ? 'Supplier details updated.' : 'Supplier registered.')
@@ -926,6 +925,7 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
                 <section className="panel-card erp-list-panel">
                   <div className="panel-heading"><div><h2>Expense register</h2><p>Review submissions and follow their approval status.</p></div></div>
                   <div className="inventory-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search expense or payee..." /></div>
+                  {isOwnerOrManager && <div className="erp-review-note"><ModuleField label="Approval note (optional)" value={expenseReviewNotes} onChange={setExpenseReviewNotes} placeholder="Add a reason for approval or rejection" /></div>}
                   <div className="erp-record-list">
                     {expenses.filter((expense) => [expense.expense_number, expense.category, expense.description, expense.paid_to].some((value) => String(value || '').toLowerCase().includes(search.trim().toLowerCase()))).map((expense) => (
                       <article className="erp-record-card" key={expense.id}>
@@ -995,6 +995,7 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
                 <section className="panel-card erp-list-panel">
                   <div className="panel-heading"><div><h2>Payroll register</h2><p>Approved payroll is available for full or partial payment.</p></div></div>
                   <div className="inventory-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search payroll or employee..." /></div>
+                  <div className="erp-review-note"><ModuleField label="Payroll review note (optional)" value={payrollReviewNotes} onChange={setPayrollReviewNotes} placeholder="Add a note for the approval history" /></div>
                   <div className="erp-record-list">
                     {payrollRecords.filter((record) => {
                       const employee = employees.find((item) => item.user_id === record.employee_user_id)
