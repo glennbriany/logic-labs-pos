@@ -1,0 +1,90 @@
+name: Stagyon encrypted daily backup
+
+on:
+  schedule:
+    - cron: "17 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stagyon-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install project dependencies
+        run: npm ci
+
+      - name: Install backup tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age postgresql-client
+
+      - name: Validate backup secrets
+        env:
+          STAGYON_DATABASE_URL: \${{ secrets.STAGYON_DATABASE_URL }}
+          STAGYON_SUPABASE_URL: \${{ secrets.STAGYON_SUPABASE_URL }}
+          STAGYON_SERVICE_ROLE_KEY: \${{ secrets.STAGYON_SERVICE_ROLE_KEY }}
+          STAGYON_BACKUP_AGE_RECIPIENT: \${{ secrets.STAGYON_BACKUP_AGE_RECIPIENT }}
+        run: |
+          missing=0
+          for key in STAGYON_DATABASE_URL STAGYON_SUPABASE_URL STAGYON_SERVICE_ROLE_KEY STAGYON_BACKUP_AGE_RECIPIENT; do
+            if [ -z "\${!key}" ]; then
+              echo "::error::Missing repository secret: $key"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the four encrypted-backup secrets in GitHub Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Export database roles, schema and data
+        env:
+          STAGYON_DATABASE_URL: \${{ secrets.STAGYON_DATABASE_URL }}
+        run: |
+          mkdir -p backup/database backup/storage
+          npx --yes supabase@3.5.0 db dump --remote="$STAGYON_DATABASE_URL" --role-only -f backup/database/roles.sql
+          npx --yes supabase@3.5.0 db dump --remote="$STAGYON_DATABASE_URL" --schema=public,private -f backup/database/schema.sql
+          npx --yes supabase@3.5.0 db dump --remote="$STAGYON_DATABASE_URL" --schema=public,private --data-only --use-copy -f backup/database/data.sql
+
+      - name: Export Storage objects and Auth recovery metadata
+        env:
+          STAGYON_SUPABASE_URL: \${{ secrets.STAGYON_SUPABASE_URL }}
+          STAGYON_SERVICE_ROLE_KEY: \${{ secrets.STAGYON_SERVICE_ROLE_KEY }}
+        run: node scripts/backup-stagyon-supabase.mjs backup/storage
+
+      - name: Package and encrypt backup
+        env:
+          STAGYON_BACKUP_AGE_RECIPIENT: \${{ secrets.STAGYON_BACKUP_AGE_RECIPIENT }}
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > backup/created-at.txt
+          git rev-parse HEAD > backup/source-commit.txt
+          tar -czf stagyon-backup.tar.gz backup
+          age -r "$STAGYON_BACKUP_AGE_RECIPIENT" -o stagyon-backup.tar.gz.age stagyon-backup.tar.gz
+          sha256sum stagyon-backup.tar.gz.age > stagyon-backup.tar.gz.age.sha256
+          rm -f stagyon-backup.tar.gz
+
+      - name: Upload encrypted backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stagyon-encrypted-backup-\${{ github.run_id }}
+          path: |
+            stagyon-backup.tar.gz.age
+            stagyon-backup.tar.gz.age.sha256
+          retention-days: 30
+          if-no-files-found: error
