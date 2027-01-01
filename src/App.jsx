@@ -6,6 +6,7 @@ import FinancialDashboard from './FinancialDashboard'
 import FinanceWorkspace from './FinanceWorkspace'
 import ShopAdminWorkspace from './ShopAdminWorkspace'
 import StocktakeWorkspace from './StocktakeWorkspace'
+import DesktopUpdatePanel from './DesktopUpdatePanel'
 import './App.css'
 
 const formatUGX = (amount) => {
@@ -2639,6 +2640,7 @@ export default function App() {
   if (resetMode) {
     return (
       <main className="login-page">
+        <DesktopUpdatePanel />
         <section className="brand-panel">
           <div className="brand">
             <div className="brand-icon">S</div>
@@ -3017,6 +3019,7 @@ export default function App() {
 
     return (
       <main className="pos-app">
+        <DesktopUpdatePanel />
         <aside className="pos-sidebar">
           <div className="pos-brand">
             <div className="brand-icon">S</div>
@@ -5670,6 +5673,7 @@ export default function App() {
 
   return (
     <main className="login-page">
+        <DesktopUpdatePanel />
       <section className="brand-panel">
         <div className="brand">
           <div className="brand-icon">S</div>
