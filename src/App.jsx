@@ -2516,7 +2516,7 @@ export default function App() {
 
     const repairStatusText = (repair) => String(repair.status || '').toLowerCase()
     const repairsWaiting = Number(dashboardSummary?.workshop?.open_repairs ?? dashboardRepairs.filter((repair) => ['pending', 'received', 'open'].includes(repairStatusText(repair))).length)
-    const repairsInProgress = Number(dashboardSummary?.workshop?.assigned_to_me ?? dashboardRepairs.filter((repair) => ['diagnosing', 'in_progress', 'in progress', 'repairing'].includes(repairStatusText(repair))).length)
+    const repairsInProgress = Number(dashboardSummary?.workshop?.assigned_to_me ?? dashboardRepairs.filter((repair) => repair.technician_user_id === staff?.userId && !['completed', 'cancelled'].includes(repairStatusText(repair))).length)
     const repairsCompleted = Number(dashboardSummary?.workshop?.completed_repairs ?? dashboardRepairs.filter((repair) => ['completed', 'repaired', 'ready'].includes(repairStatusText(repair))).length)
     const repairRecordsTotal = Number(dashboardSummary?.workshop?.total_repair_records ?? dashboardRepairs.length)
 
@@ -2925,12 +2925,12 @@ export default function App() {
                       <article className="stat-card">
                         <div className="stat-top"><span>Active repairs</span><span className="stat-icon orange">!</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairsWaiting}</strong>
-                        <span className="stat-description">Waiting for repair work</span>
+                        <span className="stat-description">Cases not yet completed or cancelled</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Assigned to me</span><span className="stat-icon blue">⌕</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairsInProgress}</strong>
-                        <span className="stat-description">Currently being worked on</span>
+                        <span className="stat-description">Assigned to your account</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Completed repairs</span><span className="stat-icon green">✓</span></div>
@@ -3299,7 +3299,7 @@ export default function App() {
                                 <td className="price-cell">{formatUGX(unit.purchase_cost_ugx)}</td>
                                 <td>{unit.received_at ? new Date(unit.received_at).toLocaleDateString() : '—'}</td>
                                 <td>
-                                  {['shop_admin', 'inventory_manager'].includes(staff.role) && !['sold', 'reserved', 'written_off'].includes(unit.status) ? (
+                                  {['owner', 'manager', 'accountant'].includes(staff.role) && !['sold', 'reserved', 'written_off'].includes(unit.status) ? (
                                     <button className="stock-adjust-button" type="button" onClick={() => openStockAdjustment(unit)}>Adjust</button>
                                   ) : <span className="muted-action">No action</span>}
                                 </td>
