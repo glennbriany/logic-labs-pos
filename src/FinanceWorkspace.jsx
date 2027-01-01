@@ -449,6 +449,19 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     finally { setBusy(false) }
   }
 
+  async function reviewCashSession(session) {
+    setBusy(true)
+    try {
+      const result = await supabase.rpc('review_financial_cash_session',{
+        p_shop_id:shopId,p_session_id:session.id,p_notes:reviewNotes[session.id] || null,
+      })
+      if (result.error) throw result.error
+      setNotice('Cash session reviewed. Variance: ' + money(session.variance_ugx))
+      await loadData()
+    } catch (actionError) { setNotice(actionError.message || 'Unable to review this cash session.') }
+    finally { setBusy(false) }
+  }
+
   async function closePeriod(period) {
     setBusy(true)
     try {
@@ -617,6 +630,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
             {s.status !== 'open' && <small>Expected {money(s.expected_cash_ugx)} · Counted {money(s.counted_cash_ugx)} · Variance <b className={Number(s.variance_ugx) < 0 ? 'fw-red' : Number(s.variance_ugx) > 0 ? 'fw-orange' : 'fw-green'}>{money(s.variance_ugx)}</b></small>}
           </div><Status value={s.status}/>
           {s.status === 'open' && <div className="fw-close-cash"><input type="number" min="0" step="1" aria-label="Counted cash" placeholder="Counted cash" value={cashCounts[s.id] || ''} onChange={(e) => setCashCounts((current) => ({...current,[s.id]:e.target.value}))}/><button className="fw-button fw-button-secondary" onClick={() => closeCashSession(s)} disabled={busy}>Count and close</button></div>}
+          {s.status === 'closed' && canApprove && currentUserId !== s.cashier_user_id && <div className="fw-review-actions"><input placeholder="Review note or variance explanation" value={reviewNotes[s.id] || ''} onChange={(e) => setReviewNotes((current) => ({...current,[s.id]:e.target.value}))}/><button className="fw-button fw-button-primary" onClick={() => reviewCashSession(s)} disabled={busy}>Review and sign off</button></div>}
         </div>) : <div className="fw-empty">No cash sessions have been opened.</div>}
       </section>
     </div>}
