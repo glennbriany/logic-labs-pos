@@ -359,7 +359,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     const lines = []
     let assets = 0
     let liabilities = 0
-    ;['1000','1010','1020','1100','1200','1300','1500'].forEach((code) => {
+    ;['1000','1010','1020','1090','1100','1200','1300','1500'].forEach((code) => {
       const amount = Number(openingInputs[code] || 0)
       const account = accountCode(code)
       if (amount > 0 && account) {
@@ -367,7 +367,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         lines.push({ shop_id:shopId,account_id:account.id,line_number:lines.length + 1,description:'Opening balance',debit_ugx:amount,credit_ugx:0 })
       }
     })
-    ;['2000','2100','2200','2300'].forEach((code) => {
+    ;['2000','2050','2100','2200','2300','2400'].forEach((code) => {
       const amount = Number(openingInputs[code] || 0)
       const account = accountCode(code)
       if (amount > 0 && account) {
