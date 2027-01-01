@@ -346,7 +346,7 @@ declare
   v_lines jsonb;
 begin
   select * into v_sale from public.sales where id = p_sale_id;
-  if not found or v_sale.status <> 'completed' or v_sale.total_ugx <= 0 then
+  if not found or v_sale.status not in ('completed','partially_paid') or v_sale.total_ugx <= 0 then
     return;
   end if;
 
@@ -373,7 +373,7 @@ begin
 
   perform private.post_financial_source_entry(
     v_sale.shop_id,'pos_sale',v_sale.id,'sale:' || v_sale.id::text || ':revenue',
-    coalesce(v_sale.completed_at at time zone 'Africa/Kampala',v_sale.created_at at time zone 'Africa/Kampala')::date,
+    coalesce(v_sale.completed_at at time zone 'Africa/Kampala',v_sale.updated_at at time zone 'Africa/Kampala',v_sale.created_at at time zone 'Africa/Kampala')::date,
     'Sale revenue ' || v_sale.sale_number,v_sale.sale_number,v_lines,v_actor
   );
 
@@ -997,7 +997,7 @@ begin
   for v_shop in select id from public.shops where is_active = true loop
     perform private.ensure_financial_chart_for_posting(v_shop.id);
 
-    for v_row in select id from public.sales where shop_id = v_shop.id and status = 'completed' loop
+    for v_row in select id from public.sales where shop_id = v_shop.id and status in ('completed','partially_paid') loop
       perform private.sync_financial_sale(v_row.id);
     end loop;
     for v_row in select id from public.payments where shop_id = v_shop.id and status = 'confirmed' loop
@@ -1163,11 +1163,11 @@ begin
   end if;
 
   select count(*) into v_sales
-  from public.sales s where s.shop_id = p_shop_id and s.status = 'completed';
+  from public.sales s where s.shop_id = p_shop_id and s.status in ('completed','partially_paid');
 
   select count(*) into v_sales_unposted
   from public.sales s
-  where s.shop_id = p_shop_id and s.status = 'completed'
+  where s.shop_id = p_shop_id and s.status in ('completed','partially_paid')
     and not exists (
       select 1 from public.financial_journal_entries e
       where e.shop_id = p_shop_id and e.source_key = 'sale:' || s.id::text || ':revenue'
