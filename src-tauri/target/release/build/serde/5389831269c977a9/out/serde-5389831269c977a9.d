@@ -1,0 +1,14 @@
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\serde/5389831269c977a9\out\serde-5389831269c977a9.d: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\integer128.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\mod.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\de.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\ser.rs C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\serde/a45262915e3b42f9\out/private.rs
+
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\serde/5389831269c977a9\out\libserde-5389831269c977a9.rlib: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\integer128.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\mod.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\de.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\ser.rs C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\serde/a45262915e3b42f9\out/private.rs
+
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\serde/5389831269c977a9\out\libserde-5389831269c977a9.rmeta: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\integer128.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\mod.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\de.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\ser.rs C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\serde/a45262915e3b42f9\out/private.rs
+
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\lib.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\integer128.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\mod.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\de.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\serde-1.0.230\src\private\ser.rs:
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\serde/a45262915e3b42f9\out/private.rs:
+
+# env-dep:OUT_DIR=C:\\Users\\HP\\Documents\\GitHub\\logic-labs-pos\\src-tauri\\target\\release\\build\\serde/a45262915e3b42f9\\out

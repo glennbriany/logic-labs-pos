@@ -1,0 +1,14 @@
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\thiserror/8c5a2134b6612925\out\thiserror-8c5a2134b6612925.d: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\aserror.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\display.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\var.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\private.rs C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\thiserror/9dfee1f5944ceba8\out/private.rs
+
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\thiserror/8c5a2134b6612925\out\libthiserror-8c5a2134b6612925.rlib: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\aserror.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\display.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\var.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\private.rs C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\thiserror/9dfee1f5944ceba8\out/private.rs
+
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\thiserror/8c5a2134b6612925\out\libthiserror-8c5a2134b6612925.rmeta: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\aserror.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\display.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\var.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\private.rs C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\thiserror/9dfee1f5944ceba8\out/private.rs
+
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\lib.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\aserror.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\display.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\var.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\thiserror-2.0.31\src\private.rs:
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\thiserror/9dfee1f5944ceba8\out/private.rs:
+
+# env-dep:OUT_DIR=C:\\Users\\HP\\Documents\\GitHub\\logic-labs-pos\\src-tauri\\target\\release\\build\\thiserror/9dfee1f5944ceba8\\out

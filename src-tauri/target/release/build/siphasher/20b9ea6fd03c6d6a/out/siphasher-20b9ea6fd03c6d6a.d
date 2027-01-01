@@ -1,0 +1,11 @@
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\siphasher/20b9ea6fd03c6d6a\out\siphasher-20b9ea6fd03c6d6a.d: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\common.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\sip.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\sip128.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\../README.md
+
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\siphasher/20b9ea6fd03c6d6a\out\libsiphasher-20b9ea6fd03c6d6a.rlib: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\common.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\sip.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\sip128.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\../README.md
+
+C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\siphasher/20b9ea6fd03c6d6a\out\libsiphasher-20b9ea6fd03c6d6a.rmeta: C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\lib.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\common.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\sip.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\sip128.rs C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\../README.md
+
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\lib.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\common.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\sip.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\sip128.rs:
+C:\Users\HP\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\siphasher-1.0.6\src\../README.md:
