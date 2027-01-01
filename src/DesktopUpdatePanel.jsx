@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { getVersion } from '@tauri-apps/api/app'
 import { check } from '@tauri-apps/plugin-updater'
@@ -18,9 +18,12 @@ export default function DesktopUpdatePanel() {
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useState(false)
+  const checkingRef = useRef(false)
+  const installingRef = useRef(false)
 
-  const checkForUpdates = useCallback(async (quiet = false) => {
-    if (!desktop || !updaterEnabled || checking || installing) return
+  const checkForUpdates = async (quiet = false) => {
+    if (!isTauri() || !updaterEnabled || checkingRef.current || installingRef.current) return
+    checkingRef.current = true
     setChecking(true)
     setError('')
     if (!quiet) setStatus('Checking for updates…')
@@ -40,16 +43,17 @@ export default function DesktopUpdatePanel() {
       setError(checkError?.message || 'Could not check for updates.')
       if (!quiet) setStatus('Update check failed.')
     } finally {
+      checkingRef.current = false
       setChecking(false)
     }
-  }, [desktop, checking, installing])
+  }
 
   useEffect(() => {
     let active = true
-    let timer
+    let initialTimer
+    let intervalTimer
     try {
       const runningInDesktop = isTauri()
-      if (!active) return undefined
       setDesktop(runningInDesktop)
       if (!runningInDesktop) return undefined
 
@@ -60,29 +64,26 @@ export default function DesktopUpdatePanel() {
       })
 
       if (updaterEnabled) {
-        timer = window.setTimeout(() => {
+        initialTimer = window.setTimeout(() => {
           if (active) checkForUpdates(true)
         }, 2500)
-        const interval = window.setInterval(() => {
+        intervalTimer = window.setInterval(() => {
           if (active) checkForUpdates(true)
         }, 6 * 60 * 60 * 1000)
-        return () => {
-          active = false
-          window.clearTimeout(timer)
-          window.clearInterval(interval)
-        }
       }
-    } catch (detectError) {
+    } catch (_) {
       setDesktop(false)
     }
     return () => {
       active = false
-      if (timer) window.clearTimeout(timer)
+      if (initialTimer) window.clearTimeout(initialTimer)
+      if (intervalTimer) window.clearInterval(intervalTimer)
     }
-  }, [checkForUpdates])
+  }, [])
 
   const installUpdate = async () => {
     if (!availableUpdate || installing) return
+    installingRef.current = true
     setInstalling(true)
     setError('')
     setStatus('Downloading update…')
@@ -107,6 +108,7 @@ export default function DesktopUpdatePanel() {
     } catch (installError) {
       setError(installError?.message || 'The update could not be installed.')
       setStatus('Update installation failed.')
+      installingRef.current = false
       setInstalling(false)
     }
   }
