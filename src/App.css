@@ -2655,6 +2655,9 @@ body {
 .nav-group-chevron.open { transform: rotate(0deg); }
 .nav-group.expanded .nav-group-toggle { color: #d5e2f4; }
 .nav-group.expanded .nav-group-title { color: #a9bdd9; }
+@media (max-width: 680px) {
+  .pos-nav { display: flex; flex-direction: column; }
+}
 .nav-no-results { margin: 8px 12px; color: #aebfd8; font-size: 11px; }
 .audit-detail-cell { max-width: 310px; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
 .settings-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 22px; }
