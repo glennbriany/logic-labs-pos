@@ -2883,7 +2883,7 @@ export default function App() {
                       <article className="stat-card">
                         <div className="stat-top"><span>Payments received</span><span className="stat-icon purple">✓</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : formatUGX(paymentsReceivedTotal)}</strong>
-                        <span className="stat-description">Recorded amount received</span>
+                        <span className="stat-description">Confirmed collections this month</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Outstanding balance</span><span className="stat-icon orange">!</span></div>
@@ -2895,8 +2895,8 @@ export default function App() {
                     <section className="panel-card quick-panel">
                       <div className="panel-heading">
                         <div>
-                          <h2>Sales overview</h2>
-                          <p>{completedDashboardSales.length} completed sales, {partiallyPaidDashboardSales.length} awaiting full payment.</p>
+                          <h2>Recent sales</h2>
+                          <p>The latest recorded transactions for this shop.</p>
                         </div>
                       </div>
                       <div className="table-scroll">
@@ -2923,7 +2923,7 @@ export default function App() {
                   <>
                     <div className="stats-grid">
                       <article className="stat-card">
-                        <div className="stat-top"><span>Open repairs</span><span className="stat-icon orange">!</span></div>
+                        <div className="stat-top"><span>Active repairs</span><span className="stat-icon orange">!</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairsWaiting}</strong>
                         <span className="stat-description">Waiting for repair work</span>
                       </article>
@@ -2948,7 +2948,7 @@ export default function App() {
                       <div className="panel-heading">
                         <div>
                           <h2>Repair activity</h2>
-                          <p>Recent repair work for this shop.</p>
+                          <p>{isTechnician ? 'Recent repair work assigned to you.' : 'Recent repair work for this shop.'}</p>
                         </div>
                       </div>
                       <div className="table-scroll">
@@ -2986,9 +2986,9 @@ export default function App() {
                 )}
                 {dashboardSummary?.workshop && (
                   <section className="panel-card dashboard-workshop-summary">
-                    <div className="panel-heading"><div><h2>Workshop overview</h2><p>Current service workload and completed repair records.</p></div></div>
+                    <div className="panel-heading"><div><h2>Workshop overview</h2><p>Current active workload, assignments and completed repair records.</p></div></div>
                     <div className="stats-grid">
-                      <article className="stat-card"><div className="stat-top"><span>Open repairs</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{dashboardSummary.workshop.open_repairs}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Active repairs</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{dashboardSummary.workshop.open_repairs}</strong></article>
                       <article className="stat-card"><div className="stat-top"><span>Assigned to me</span><span className="stat-icon blue">⌕</span></div><strong className="stat-number">{dashboardSummary.workshop.assigned_to_me}</strong></article>
                       <article className="stat-card"><div className="stat-top"><span>Waiting for parts</span><span className="stat-icon purple">…</span></div><strong className="stat-number">{dashboardSummary.workshop.waiting_for_parts}</strong></article>
                       <article className="stat-card"><div className="stat-top"><span>Completed repairs</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{dashboardSummary.workshop.completed_repairs}</strong></article>
