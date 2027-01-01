@@ -617,8 +617,6 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
         allowances,
         deductions,
         salary_advance: advance,
-        gross_salary: gross,
-        net_salary: net,
         status: 'pending_approval',
         notes: payrollForm.notes.trim() || null,
         created_by: staff.userId,
