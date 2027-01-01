@@ -1,0 +1,119 @@
+name: Stagyon desktop releases
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        type: choice
+        options:
+          - beta
+          - stable
+        default: beta
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stagyon-desktop-\${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.TAURI_UPDATER_PUBLIC_KEY != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            rust_target: ""
+            build_target: ""
+          - platform: macos-latest
+            rust_target: aarch64-apple-darwin
+            build_target: "--target aarch64-apple-darwin"
+          - platform: macos-latest
+            rust_target: x86_64-apple-darwin
+            build_target: "--target x86_64-apple-darwin"
+
+    runs-on: \${{ matrix.platform }}
+    env:
+      STAGYON_CHANNEL: \${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
+      STAGYON_RELEASE_VERSION: \${{ github.event_name == 'workflow_dispatch' && inputs.channel == 'stable' && format('1.0.{0}', github.run_number) || format('0.1.{0}-beta.1', github.run_number) }}
+      TAURI_UPDATER_PUBLIC_KEY: \${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: "-"
+      VITE_STAGYON_CHANNEL: \${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
+      VITE_STAGYON_UPDATER_ENABLED: "true"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install frontend dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm ci
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: \${{ matrix.rust_target }}
+
+      - name: Cache Rust build files
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Validate desktop signing keys
+        shell: bash
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY" || { echo "::error::TAURI_SIGNING_PRIVATE_KEY is missing"; exit 1; }
+          test -n "$TAURI_UPDATER_PUBLIC_KEY" || { echo "::error::TAURI_UPDATER_PUBLIC_KEY repository variable is missing"; exit 1; }
+
+      - name: Set channel version and updater public key
+        run: node scripts/prepare-tauri-release.mjs
+
+      - name: Build, sign and publish desktop release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: "-"
+          VITE_STAGYON_CHANNEL: \${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
+          VITE_STAGYON_UPDATER_ENABLED: "true"
+        with:
+          projectPath: .
+          tagName: stagyon-\${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}
+          releaseName: Stagyon \${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }} v__VERSION__
+          releaseBody: |
+            Stagyon desktop release.
+
+            Windows x64 and macOS Apple Silicon and Intel installers are attached.
+            In-app updates are signed and verified before installation.
+          releaseCommitish: \${{ github.sha }}
+          releaseDraft: false
+          prerelease: \${{ github.event_name != 'workflow_dispatch' || inputs.channel == 'beta' }}
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: \${{ matrix.build_target }} --config src-tauri/tauri.\${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'beta' }}.conf.json
+
+  signing-not-configured:
+    if: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY == '' || vars.TAURI_UPDATER_PUBLIC_KEY == '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain why the desktop release was skipped
+        run: |
+          echo "::notice::Desktop release skipped. Configure the Tauri signing key and public-key repository variable using DESKTOP_UPDATES.md."
