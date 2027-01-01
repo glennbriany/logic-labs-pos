@@ -809,7 +809,7 @@ function EntryTable({ entries,linesByEntry,accountName,onEdit,onSubmit,onReview,
       const accounts = lines.map((line) => accountName(line.account_id)).join(' / ')
       return <tr key={entry.id}><td>{dateLabel(entry.entry_date)}</td><td><strong>{entry.entry_number}</strong>{entry.reference && <small>{entry.reference}</small>}</td><td>{entry.memo}</td><td>{accounts || 'No lines'}</td><td>{money(amount)}</td><td><Status value={entry.status}/></td>
         <td><div className="fw-row-actions">
-          {(entry.status === 'draft' || entry.status === 'rejected') && <button onClick={() => onEdit(entry)}>{entry.status === 'rejected' ? 'Edit rejected entry' : 'Edit'}</button>}
+          {entry.status === 'draft' && <button onClick={() => onEdit(entry)}>Edit</button>}
           {entry.status === 'draft' && <button onClick={() => onSubmit(entry)} disabled={busy}>Submit</button>}
           {entry.status === 'submitted' && currentUserId === entry.created_by && <button onClick={() => onWithdraw(entry)} disabled={busy}>Withdraw to edit</button>}
           {entry.status === 'rejected' && currentUserId === entry.created_by && <button onClick={() => onWithdraw(entry)} disabled={busy}>Reopen draft</button>}
