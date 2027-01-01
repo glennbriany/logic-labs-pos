@@ -3064,7 +3064,7 @@ export default function App() {
             })}
             {navSearch.trim() && ![
               ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Payments', canManagePayments], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
-            ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}}
+            ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}
           </nav>
 
           <div className="sidebar-user">
