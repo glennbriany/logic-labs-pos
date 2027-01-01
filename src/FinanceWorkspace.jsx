@@ -36,7 +36,8 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
   const [openingFloat, setOpeningFloat] = useState('')
   const [cashCounts, setCashCounts] = useState({})
   const [correctionTarget, setCorrectionTarget] = useState(null)
-  const [correctionAmount, setCorrectionAmount] = useState('')
+  const [correctionLines, setCorrectionLines] = useState([])
+  const [correctionReference, setCorrectionReference] = useState('')
   const [correctionMemo, setCorrectionMemo] = useState('')
   const [correctionDate, setCorrectionDate] = useState(today())
   const [correctionReason, setCorrectionReason] = useState('')
@@ -272,7 +273,8 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
 
   function startCorrection(entry) {
     setCorrectionTarget(entry)
-    setCorrectionAmount(String(amountForEntry(entry)))
+    setCorrectionLines((linesByEntry.get(entry.id) || []).map((line) => ({ account_id:line.account_id,description:line.description || entry.memo,debit_ugx:String(line.debit_ugx || 0),credit_ugx:String(line.credit_ugx || 0) })))
+    setCorrectionReference(entry.reference || '')
     setCorrectionMemo(entry.memo || '')
     setCorrectionDate(entry.entry_date || today())
     setCorrectionReason('')
@@ -280,35 +282,29 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
 
   async function submitCorrection() {
     if (!correctionTarget || !correctionReason.trim()) { setNotice('Enter a reason for the correction.'); return }
-    const amount = Number(correctionAmount)
-    const sourceLines = linesByEntry.get(correctionTarget.id) || []
-    if (!Number.isSafeInteger(amount) || amount <= 0 || sourceLines.length < 2) { setNotice('Enter a valid amount. The selected journal must contain at least two lines.'); return }
-    const debitLines = sourceLines.filter((line) => Number(line.debit_ugx) > 0)
-    const creditLines = sourceLines.filter((line) => Number(line.credit_ugx) > 0)
-    if (!debitLines.length || !creditLines.length) { setNotice('The original journal is incomplete and cannot be corrected.'); return }
-    const allocate = (rows) => {
-      const sideTotal = rows.reduce((sum,line) => sum + Number(line.debit_ugx || line.credit_ugx || 0),0)
-      let allocated = 0
-      return rows.map((line,index) => {
-        const next = index === rows.length - 1
-          ? amount - allocated
-          : Math.round(amount * Number(line.debit_ugx || line.credit_ugx || 0) / sideTotal)
-        allocated += next
-        return { ...line,amount:next }
-      })
-    }
-    const debitsById = new Map(allocate(debitLines).map((line) => [line.id,line.amount]))
-    const creditsById = new Map(allocate(creditLines).map((line) => [line.id,line.amount]))
-    const proposedLines = sourceLines.map((line) => ({
-      account_id:line.account_id,description:line.description || correctionMemo,
-      debit_ugx:debitsById.get(line.id) || 0,
-      credit_ugx:creditsById.get(line.id) || 0,
+    if (correctionLines.length < 2) { setNotice('A corrected journal needs at least two lines.'); return }
+    const proposedLines = correctionLines.map((line) => ({
+      account_id:line.account_id,
+      description:String(line.description || correctionMemo).trim(),
+      debit_ugx:Number(line.debit_ugx || 0),
+      credit_ugx:Number(line.credit_ugx || 0),
     }))
+    const debitTotal = proposedLines.reduce((sum,line) => sum + line.debit_ugx,0)
+    const creditTotal = proposedLines.reduce((sum,line) => sum + line.credit_ugx,0)
+    const validLines = proposedLines.every((line) =>
+      line.account_id && Number.isSafeInteger(line.debit_ugx) && Number.isSafeInteger(line.credit_ugx) &&
+      line.debit_ugx >= 0 && line.credit_ugx >= 0 &&
+      ((line.debit_ugx > 0 && line.credit_ugx === 0) || (line.credit_ugx > 0 && line.debit_ugx === 0))
+    )
+    if (!validLines || debitTotal <= 0 || debitTotal !== creditTotal) {
+      setNotice('Corrected journal lines must contain whole UGX values and equal debit and credit totals.')
+      return
+    }
     setBusy(true)
     try {
       const result = await supabase.rpc('request_financial_correction',{
         p_shop_id:shopId,p_entry_id:correctionTarget.id,p_proposed_entry_date:correctionDate,
-        p_proposed_memo:correctionMemo.trim(),p_proposed_reference:correctionTarget.reference || null,
+        p_proposed_memo:correctionMemo.trim(),p_proposed_reference:correctionReference.trim() || null,
         p_proposed_lines:proposedLines,p_reason:correctionReason.trim(),
       })
       if (result.error) throw result.error
@@ -738,10 +734,19 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       <section className="fw-modal" role="dialog" aria-modal="true" aria-labelledby="fw-correction-title">
         <div className="fw-panel-heading"><div><h3 id="fw-correction-title">Request a financial correction</h3><p>{correctionTarget.entry_number} · Original {money(amountForEntry(correctionTarget))}</p></div><button onClick={() => setCorrectionTarget(null)}>×</button></div>
         <div className="fw-form-grid">
-          <Field label="Correct amount (UGX)"><input type="number" min="1" step="1" value={correctionAmount} onChange={(e) => setCorrectionAmount(e.target.value)}/></Field>
           <Field label="Correct transaction date"><input type="date" value={correctionDate} onChange={(e) => setCorrectionDate(e.target.value)}/></Field>
+          <Field label="Correct reference"><input value={correctionReference} onChange={(e) => setCorrectionReference(e.target.value)} placeholder="Receipt, invoice or reference"/></Field>
           <Field label="Correct description"><input value={correctionMemo} onChange={(e) => setCorrectionMemo(e.target.value)}/></Field>
           <Field label="Reason for correction"><textarea rows="3" value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} placeholder="Explain the mistake and why the entry needs changing."/></Field>
+        </div>
+        <div className="fw-correction-lines">
+          <h4>Corrected journal lines</h4>
+          {correctionLines.map((line,index) => <div className="fw-correction-line" key={index}>
+            <Field label={`Account ${index + 1}`}><select value={line.account_id} onChange={(e) => setCorrectionLines((current) => current.map((item,i) => i === index ? {...item,account_id:e.target.value} : item))}><option value="">Select account</option>{selectableAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}</select></Field>
+            <Field label="Debit (UGX)"><input type="number" min="0" step="1" value={line.debit_ugx} onChange={(e) => setCorrectionLines((current) => current.map((item,i) => i === index ? {...item,debit_ugx:e.target.value,credit_ugx:Number(e.target.value) > 0 ? '0' : item.credit_ugx} : item))}/></Field>
+            <Field label="Credit (UGX)"><input type="number" min="0" step="1" value={line.credit_ugx} onChange={(e) => setCorrectionLines((current) => current.map((item,i) => i === index ? {...item,credit_ugx:e.target.value,debit_ugx:Number(e.target.value) > 0 ? '0' : item.debit_ugx} : item))}/></Field>
+          </div>)}
+          <div className="fw-form-actions"><button type="button" className="fw-button fw-button-secondary" onClick={() => setCorrectionLines((current) => [...current,{account_id:'',description:correctionMemo,debit_ugx:'0',credit_ugx:'0'}])}>Add journal line</button></div>
         </div>
         <p className="fw-muted">This request does not alter the posted record. An Owner or Manager must approve it. Approval reverses the original journal and creates a corrected replacement.</p>
         <div className="fw-form-actions"><button className="fw-button fw-button-secondary" onClick={() => setCorrectionTarget(null)}>Cancel</button><button className="fw-button fw-button-primary" disabled={busy} onClick={submitCorrection}>Submit correction request</button></div>
