@@ -119,7 +119,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       currentAssets:sum((a) => a.account_type === 'asset' && a.is_current),
       liabilities:sum((a) => a.account_type === 'liability'),
       currentLiabilities:sum((a) => a.account_type === 'liability' && a.is_current),
-      equity:sum((a) => a.account_type === 'equity'),
+      equity:sum((a) => a.account_type === 'equity') + netProfit,
       cash:sum((a) => a.is_cash_account),
       revenue,expenses,grossProfit,netProfit,
       workingCapital:sum((a) => a.account_type === 'asset' && a.is_current) - sum((a) => a.account_type === 'liability' && a.is_current),
@@ -537,6 +537,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       </div>
       <div className="fw-metrics fw-metrics-three">
         <Metric label="Total liabilities" value={totals.liabilities} tone={totals.liabilities > 0 ? 'orange' : 'neutral'}/>
+        <Metric label="Owner's equity" value={totals.equity} tone={totals.equity >= 0 ? 'green' : 'red'}/>
         <Metric label="Gross profit margin" value={totals.grossMargin.toFixed(1) + '%'} note={'Gross profit ' + money(totals.grossProfit)} tone={totals.grossMargin >= 25 ? 'green' : totals.grossMargin > 0 ? 'orange' : 'red'}/>
         <Metric label="Net profit margin" value={totals.netMargin.toFixed(1) + '%'} note={'Net profit ' + money(totals.netProfit)} tone={totals.netMargin > 10 ? 'green' : totals.netMargin > 0 ? 'orange' : 'red'}/>
       </div>
@@ -748,7 +749,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Submitted financial entries</h3><p>Owner or Manager review is required before posting.</p></div><Status value="submitted"/></div>
         {pendingEntries.length ? pendingEntries.map((entry) => <div className="fw-approval-row" key={entry.id}>
           <div><strong>{entry.entry_number} · {entry.memo}</strong><small>{dateLabel(entry.entry_date)} · {money(amountForEntry(entry))}</small></div>
-          {canApprove ? <div className="fw-review-actions"><input placeholder="Review note" value={reviewNotes[entry.id] || ''} onChange={(e) => setReviewNotes((c) => ({...c,[entry.id]:e.target.value}))}/><button className="fw-button fw-button-primary" disabled={busy} onClick={() => reviewEntry(entry,'approve')}>Approve and post</button><button className="fw-button fw-button-danger" disabled={busy} onClick={() => reviewEntry(entry,'reject')}>Reject</button></div> : <Status value="submitted"/>}
+          {canApprove && currentUserId !== entry.created_by ? <div className="fw-review-actions"><input placeholder="Review note" value={reviewNotes[entry.id] || ''} onChange={(e) => setReviewNotes((c) => ({...c,[entry.id]:e.target.value}))}/><button className="fw-button fw-button-primary" disabled={busy} onClick={() => reviewEntry(entry,'approve')}>Approve and post</button><button className="fw-button fw-button-danger" disabled={busy} onClick={() => reviewEntry(entry,'reject')}>Reject</button></div> : <Status value="submitted"/>}
         </div>) : <div className="fw-empty">No submitted entries are awaiting review.</div>}
       </section>
       <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Correction requests</h3><p>Changes to a posted record require an authorized decision.</p></div></div>
@@ -757,7 +758,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
           const proposed = (item.proposed_lines || []).reduce((sum,line) => sum + Number(line.debit_ugx || 0),0)
           return <div className="fw-approval-row" key={item.id}>
             <div><strong>{original?.entry_number || 'Journal'} · {item.proposed_memo}</strong><small>Original {money(amountForEntry(original))} · Proposed {money(proposed)}</small><small>Reason: {item.reason}</small><small>Proposed date: {dateLabel(item.proposed_entry_date)}</small></div>
-            {canApprove ? <div className="fw-review-actions"><input placeholder="Review note" value={reviewNotes[item.id] || ''} onChange={(e) => setReviewNotes((c) => ({...c,[item.id]:e.target.value}))}/><button className="fw-button fw-button-primary" disabled={busy} onClick={() => reviewCorrection(item,'approve')}>Approve correction</button><button className="fw-button fw-button-danger" disabled={busy} onClick={() => reviewCorrection(item,'reject')}>Reject</button></div> : <Status value="pending"/>}
+            {canApprove && currentUserId !== item.requested_by ? <div className="fw-review-actions"><input placeholder="Review note" value={reviewNotes[item.id] || ''} onChange={(e) => setReviewNotes((c) => ({...c,[item.id]:e.target.value}))}/><button className="fw-button fw-button-primary" disabled={busy} onClick={() => reviewCorrection(item,'approve')}>Approve correction</button><button className="fw-button fw-button-danger" disabled={busy} onClick={() => reviewCorrection(item,'reject')}>Reject</button></div> : <Status value="pending"/>}
           </div>
         }) : <div className="fw-empty">No correction requests are waiting for approval.</div>}
       </section>
@@ -808,10 +809,11 @@ function EntryTable({ entries,linesByEntry,accountName,onEdit,onSubmit,onReview,
       const accounts = lines.map((line) => accountName(line.account_id)).join(' / ')
       return <tr key={entry.id}><td>{dateLabel(entry.entry_date)}</td><td><strong>{entry.entry_number}</strong>{entry.reference && <small>{entry.reference}</small>}</td><td>{entry.memo}</td><td>{accounts || 'No lines'}</td><td>{money(amount)}</td><td><Status value={entry.status}/></td>
         <td><div className="fw-row-actions">
-          {entry.status === 'draft' && <button onClick={() => onEdit(entry)}>Edit</button>}
+          {(entry.status === 'draft' || entry.status === 'rejected') && <button onClick={() => onEdit(entry)}>{entry.status === 'rejected' ? 'Edit rejected entry' : 'Edit'}</button>}
           {entry.status === 'draft' && <button onClick={() => onSubmit(entry)} disabled={busy}>Submit</button>}
           {entry.status === 'submitted' && currentUserId === entry.created_by && <button onClick={() => onWithdraw(entry)} disabled={busy}>Withdraw to edit</button>}
-          {entry.status === 'submitted' && canApprove && <button onClick={() => onReview(entry,'approve')} disabled={busy}>Approve</button>}
+          {entry.status === 'rejected' && currentUserId === entry.created_by && <button onClick={() => onWithdraw(entry)} disabled={busy}>Reopen draft</button>}
+          {entry.status === 'submitted' && canApprove && currentUserId !== entry.created_by && <button onClick={() => onReview(entry,'approve')} disabled={busy}>Approve</button>}
           {entry.status === 'posted' && <button onClick={() => onCorrect(entry)}>Request correction</button>}
         </div></td></tr>
     })}</tbody>
