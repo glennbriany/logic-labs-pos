@@ -1,0 +1,76 @@
+.stocktake-workspace{display:grid;gap:16px;color:#192a41}
+.stocktake-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.stocktake-heading span{font-size:10px;letter-spacing:.18em;color:#3978c6;font-weight:800}
+.stocktake-heading h2{margin:5px 0;font-size:26px}
+.stocktake-heading p{margin:0;color:#718096;font-size:13px;line-height:1.5}
+.stocktake-refresh,.stocktake-start button,.stocktake-scan-form button,.stocktake-quantity-row button,.stocktake-review-actions button{background:#17345b;color:#fff;border:0;border-radius:7px;padding:10px 14px;font-weight:700;cursor:pointer}
+.stocktake-refresh:disabled,.stocktake-start button:disabled,.stocktake-scan-form button:disabled,.stocktake-quantity-row button:disabled,.stocktake-review-actions button:disabled{opacity:.55;cursor:wait}
+.stocktake-alert{padding:11px 13px;border-radius:8px;font-size:12px;line-height:1.5}
+.stocktake-alert.error{color:#a83232;background:#fff0ee;border:1px solid #f3cbc8}
+.stocktake-alert.success{color:#176b42;background:#e9f7ef;border:1px solid #c8e9d4}
+.stocktake-layout{display:grid;grid-template-columns:minmax(245px,.72fr) minmax(500px,1.8fr);gap:14px;align-items:start}
+.stocktake-panel{background:#fff;border:1px solid #e3e9f0;border-radius:10px;padding:16px;min-width:0}
+.stocktake-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.stocktake-panel-heading h3{margin:5px 0 3px;font-size:17px;color:#1c2b42}
+.stocktake-panel-heading p{margin:0;color:#7a8798;font-size:11px}
+.stocktake-panel-heading> b{background:#eff3f8;color:#415875;border-radius:22px;padding:3px 8px;font-size:11px}
+.stocktake-panel-heading>em,.stocktake-session em,.stocktake-scanned-row em{font-style:normal;text-transform:capitalize;font-size:10px;padding:4px 8px;border-radius:30px;white-space:nowrap}
+.stocktake-panel-heading em.good,.stocktake-session em.good,.stocktake-scanned-row em.good{background:#e7f6ec;color:#187346}
+.stocktake-panel-heading em.warning,.stocktake-session em.warning,.stocktake-scanned-row em.warning{background:#fff3df;color:#9b5a06}
+.stocktake-panel-heading em.bad,.stocktake-session em.bad{background:#ffedeb;color:#b43a36}
+.stocktake-panel-heading em.neutral,.stocktake-session em.neutral{background:#eef1f5;color:#66758a}
+.stocktake-start{display:grid;gap:7px;background:#f5f8fc;border-radius:8px;padding:12px;margin-bottom:12px}
+.stocktake-start label,.stocktake-scan-form label,.stocktake-review-note{font-size:11px;font-weight:800;color:#4e6077}
+.stocktake-start input,.stocktake-scan-form input,.stocktake-review-note textarea,.stocktake-quantity-row input{width:100%;border:1px solid #dce4ee;border-radius:7px;padding:10px;background:#fff;color:#24344c;outline:none;font:inherit;font-size:12px}
+.stocktake-start input:focus,.stocktake-scan-form input:focus,.stocktake-review-note textarea:focus,.stocktake-quantity-row input:focus{border-color:#6b9ad7;box-shadow:0 0 0 3px #e9f1fc}
+.stocktake-sessions{display:grid;gap:6px}
+.stocktake-session{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;border:1px solid transparent;background:#fff;padding:10px;border-radius:8px;cursor:pointer}
+.stocktake-session.selected{background:#f0f5fc;border-color:#c9d9ec}
+.stocktake-session strong,.stocktake-session small{display:block}
+.stocktake-session strong{font-size:12px;color:#25374f}
+.stocktake-session small{font-size:10px;color:#7d8a9b;margin-top:4px}
+.stocktake-main{min-width:0}
+.stocktake-main>.stocktake-panel{min-height:320px}
+.stocktake-reference{font-size:10px;letter-spacing:.12em;font-weight:800;color:#3978c6}
+.stocktake-counter-summary,.stocktake-review-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0 16px}
+.stocktake-review-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.stocktake-counter-summary>div,.stocktake-review-stats>div{display:grid;gap:3px;background:#f5f8fc;border-radius:8px;padding:12px}
+.stocktake-counter-summary strong,.stocktake-review-stats strong{font-size:20px;color:#203550}
+.stocktake-counter-summary span,.stocktake-review-stats span{font-size:10px;color:#748398}
+.stocktake-scan-form{background:#f5f8fc;border:1px solid #e8eef5;border-radius:9px;padding:13px;display:grid;gap:8px;margin-bottom:18px}
+.stocktake-scan-form>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.stocktake-scan-form small{font-size:10px;color:#76869a;line-height:1.5}
+.stocktake-subheading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.stocktake-subheading h4{margin:0;font-size:13px;color:#24364f}
+.stocktake-subheading span{font-size:10px;color:#8190a2}
+.stocktake-quantity-list{display:grid;gap:7px}
+.stocktake-quantity-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,.55fr) auto;gap:9px;align-items:center;border-bottom:1px solid #edf1f5;padding:9px 0}
+.stocktake-quantity-row strong,.stocktake-quantity-row small{display:block}
+.stocktake-quantity-row strong{font-size:12px;color:#2a3b52}
+.stocktake-quantity-row small{font-size:10px;color:#8190a1;margin-top:4px}
+.stocktake-quantity-row button{font-size:10px;padding:9px 11px}
+.stocktake-scanned-list{margin-top:18px}
+.stocktake-scanned-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eef1f5}
+.stocktake-scanned-row strong{min-width:130px;font-size:11px;color:#25364c}
+.stocktake-scanned-row span{flex:1;font-size:11px;color:#6e7e91}
+.stocktake-submit-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;border-top:1px solid #e9eef3;padding-top:14px}
+.stocktake-submit-row p,.stocktake-footnote{font-size:10px;line-height:1.5;color:#758398;margin:0}
+.stocktake-submit-row button,.stocktake-review-actions button{white-space:nowrap}
+.stocktake-review{display:grid;gap:14px}
+.stocktake-variance-table{overflow:auto;border:1px solid #e7edf3;border-radius:8px}
+.stocktake-variance-table table{border-collapse:collapse;width:100%;min-width:590px}
+.stocktake-variance-table th,.stocktake-variance-table td{padding:10px 11px;border-bottom:1px solid #edf1f5;text-align:left;font-size:11px;white-space:nowrap}
+.stocktake-variance-table th{background:#f6f8fb;color:#63748a;font-size:10px}
+.stocktake-variance-table td strong,.stocktake-variance-table td small{display:block}
+.stocktake-variance-table td small{font-size:9px;color:#8996a7;margin-top:3px}
+.stocktake-variance-table .shortage{color:#bd3b3b;font-weight:800}
+.stocktake-variance-table .surplus{color:#16804d;font-weight:800}
+.stocktake-review-note{display:grid;gap:6px}
+.stocktake-review-note textarea{font-weight:400;resize:vertical}
+.stocktake-review-actions{display:flex;justify-content:flex-end;gap:8px}
+.stocktake-review-actions .reject{background:#fff0ee;color:#ae3835;border:1px solid #f2d0ce}
+.stocktake-final{display:grid;gap:12px}
+.stocktake-final p{color:#6e7c90;font-size:12px}
+.stocktake-empty{padding:22px;text-align:center;color:#7b8798;font-size:12px}
+@media(max-width:1000px){.stocktake-layout{grid-template-columns:1fr}.stocktake-session-list{max-height:none}.stocktake-sessions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.stocktake-heading{display:grid}.stocktake-session-list,.stocktake-main>.stocktake-panel{padding:12px}.stocktake-sessions{grid-template-columns:1fr}.stocktake-counter-summary,.stocktake-review-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stocktake-scan-form>div,.stocktake-quantity-row{grid-template-columns:1fr}.stocktake-quantity-row button,.stocktake-scan-form button{width:100%}.stocktake-submit-row,.stocktake-review-actions{display:grid}.stocktake-submit-row button,.stocktake-review-actions button{width:100%}.stocktake-scanned-row{flex-wrap:wrap}.stocktake-scanned-row strong{min-width:100%}}
