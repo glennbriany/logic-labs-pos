@@ -36,6 +36,7 @@ export default function App() {
   const [returnSerialSearch, setReturnSerialSearch] = useState('')
   const [returnUnit, setReturnUnit] = useState(null)
   const [returnSale, setReturnSale] = useState(null)
+  const [returnMaxRefund, setReturnMaxRefund] = useState(0)
   const [returnOutcome, setReturnOutcome] = useState('return_to_stock')
   const [returnRefundMethod, setReturnRefundMethod] = useState('cash')
   const [returnRefundAmount, setReturnRefundAmount] = useState('')
@@ -54,6 +55,8 @@ export default function App() {
   const [repairError, setRepairError] = useState('')
   const [repairMessage, setRepairMessage] = useState('')
   const [repairRows, setRepairRows] = useState([])
+  const [repairTechnicians, setRepairTechnicians] = useState([])
+  const [repairTechnicianId, setRepairTechnicianId] = useState('')
   const [selectedRepair, setSelectedRepair] = useState(null)
   const [repairStatus, setRepairStatus] = useState('diagnosing')
   const [repairDiagnosis, setRepairDiagnosis] = useState('')
@@ -71,9 +74,46 @@ export default function App() {
   )
   const [recoveryReady, setRecoveryReady] = useState(false)
   const [activeTab, setActiveTab] = useState('Overview')
+  const [navSearch, setNavSearch] = useState('')
+  const [auditRows, setAuditRows] = useState([])
+  const [auditLoading, setAuditLoading] = useState(false)
+  const [auditError, setAuditError] = useState('')
+  const [auditRefresh, setAuditRefresh] = useState(0)
+  const [documentType, setDocumentType] = useState('Quotation')
+  const [documentSales, setDocumentSales] = useState([])
+  const [documentRepairs, setDocumentRepairs] = useState([])
+  const [documentReturns, setDocumentReturns] = useState([])
+  const [documentQuotations, setDocumentQuotations] = useState([])
+  const [documentProducts, setDocumentProducts] = useState([])
+  const [documentCustomers, setDocumentCustomers] = useState([])
+  const [documentShop, setDocumentShop] = useState(null)
+  const [documentsLoading, setDocumentsLoading] = useState(false)
+  const [documentsError, setDocumentsError] = useState('')
+  const [documentSearch, setDocumentSearch] = useState('')
+  const [selectedDocumentRepair, setSelectedDocumentRepair] = useState(null)
+  const [selectedDocumentReturn, setSelectedDocumentReturn] = useState(null)
+  const [selectedDocumentQuotation, setSelectedDocumentQuotation] = useState(null)
+  const [quotationCustomerId, setQuotationCustomerId] = useState('')
+  const [quotationForm, setQuotationForm] = useState({
+    customer_name: '',
+    customer_phone: '',
+    customer_email: '',
+    customer_address: '',
+    valid_until: '',
+    discount: '0',
+    tax_amount: '0',
+    terms_and_conditions: 'Prices are valid until the date shown. Goods remain subject to availability.',
+    notes: '',
+  })
+  const [quotationItems, setQuotationItems] = useState([
+    { product_id: '', description: '', quantity: '1', unit_price: '', discount: '0' },
+  ])
+  const [quotationSaving, setQuotationSaving] = useState(false)
+  const [quotationError, setQuotationError] = useState('')
+  const [quotationMessage, setQuotationMessage] = useState('')
 
   const role = staff?.role || ''
-  const isOwnerOrManager = ['owner', 'manager', 'shop_admin'].includes(role)
+  const isOwnerOrManager = ['owner', 'manager'].includes(role)
   const isTechnician = role === 'technician'
   const isAccountant = role === 'accountant'
   const canProcessReturns = isOwnerOrManager
@@ -228,6 +268,7 @@ export default function App() {
   const [paymentReversalReason, setPaymentReversalReason] = useState('')
   const [dashboardSales, setDashboardSales] = useState([])
   const [dashboardRepairs, setDashboardRepairs] = useState([])
+  const [dashboardSummary, setDashboardSummary] = useState(null)
   const [dashboardLoading, setDashboardLoading] = useState(false)
   const [dashboardError, setDashboardError] = useState('')
 
@@ -479,7 +520,7 @@ export default function App() {
     }
     const { data: sale, error: saleError } = await supabase
       .from('sales')
-      .select('id, sale_number, total_ugx, customer_name, customer_phone, completed_at, status')
+      .select('id, sale_number, total_ugx, amount_paid_ugx, customer_name, customer_phone, completed_at, status')
       .eq('id', movements[0].sale_id)
       .maybeSingle()
     if (saleError || !sale) {
@@ -487,9 +528,38 @@ export default function App() {
       setReturnSale(null)
       return
     }
+    const { data: saleLine, error: saleLineError } = await supabase
+      .from('sale_items')
+      .select('line_total_ugx, unit_price_ugx, quantity')
+      .eq('sale_id', sale.id)
+      .eq('inventory_unit_id', unit.id)
+      .maybeSingle()
+    if (saleLineError || !saleLine) {
+      setReturnError(saleLineError?.message || 'The original sale line for this laptop was not found.')
+      setReturnSale(null)
+      return
+    }
+    const { data: priorReturnItems, error: priorReturnsError } = await supabase
+      .from('return_items')
+      .select('inventory_unit_id, refund_amount_ugx, returns!inner(sale_id)')
+      .eq('returns.sale_id', sale.id)
+    if (priorReturnsError) {
+      setReturnError(priorReturnsError.message || 'Could not verify previous refunds for this sale.')
+      setReturnSale(null)
+      return
+    }
+    const returnedForUnit = (priorReturnItems || [])
+      .filter((item) => item.inventory_unit_id === unit.id)
+      .reduce((sum, item) => sum + Number(item.refund_amount_ugx || 0), 0)
+    const returnedForSale = (priorReturnItems || [])
+      .reduce((sum, item) => sum + Number(item.refund_amount_ugx || 0), 0)
+    const remainingLineValue = Math.max(0, Number(saleLine.line_total_ugx || 0) - returnedForUnit)
+    const remainingPaidValue = Math.max(0, Number(sale.amount_paid_ugx || 0) - returnedForSale)
+    const maximumRefund = Math.min(remainingLineValue, remainingPaidValue)
     setReturnSale(sale)
-    setReturnRefundAmount(String(sale.total_ugx || 0))
-    setReturnMessage('Laptop and original sale found. Review the details, then process the return.')
+    setReturnMaxRefund(maximumRefund)
+    setReturnRefundAmount(String(maximumRefund))
+    setReturnMessage('Laptop and original sale found. The refund limit reflects this laptop’s sale value and payments already refunded.')
   }
 
   async function handleProcessReturn(event) {
@@ -505,6 +575,10 @@ export default function App() {
     const amount = Number(returnRefundAmount || 0)
     if (!Number.isFinite(amount) || amount < 0) {
       setReturnError('Enter a valid refund amount.')
+      return
+    }
+    if (amount > returnMaxRefund) {
+      setReturnError(`The maximum refundable amount for this laptop is UGX ${returnMaxRefund.toLocaleString()}.`)
       return
     }
     setReturnLoading(true)
@@ -528,6 +602,7 @@ export default function App() {
     setReturnMessage(`Return processed successfully. Reference: ${data?.return_number || 'recorded'}.`)
     setReturnUnit(null)
     setReturnSale(null)
+    setReturnMaxRefund(0)
     setReturnReason('')
     setReturnNotes('')
     setReturnSerialSearch('')
@@ -548,7 +623,7 @@ export default function App() {
     if (!staff?.shopId) return
     const { data, error } = await supabase
       .from('repairs')
-      .select('id, repair_number, status, issue_description, diagnosis, repair_work, repair_cost_ugx, final_condition, opened_at, completed_at, inventory_unit_id, inventory_units(serial_number, products(title, brand, model))')
+      .select('id, repair_number, status, issue_description, diagnosis, repair_work, repair_cost_ugx, final_condition, opened_at, completed_at, inventory_unit_id, technician_user_id, inventory_status_before_repair, inventory_units(serial_number, products(title, brand, model))')
       .eq('shop_id', staff.shopId)
       .order('created_at', { ascending: false })
       .limit(100)
@@ -560,8 +635,11 @@ export default function App() {
     setRepairMessage('')
     const unit = await findSerializedUnit(repairSerialSearch, setRepairUnit, setRepairError)
     if (!unit) return
-    if (unit.status === 'under_repair') {
-      setRepairError('This laptop is already under repair. Select the existing repair below to update it.')
+    if (!['in_stock', 'returned'].includes(unit.status)) {
+      setRepairUnit(null)
+      setRepairError(unit.status === 'under_repair'
+        ? 'This laptop is already under repair. Select the existing repair below to update it.'
+        : 'Only laptops marked in stock or returned can be sent to the Workshop.')
       return
     }
     setRepairMessage('Laptop found. Describe the issue and open a repair case.')
@@ -583,7 +661,7 @@ export default function App() {
       p_shop_id: staff.shopId,
       p_inventory_unit_id: repairUnit.id,
       p_issue_description: repairIssue.trim(),
-      p_technician_user_id: staff.role === 'technician' ? staff.userId : null,
+      p_technician_user_id: isTechnician ? staff.userId : (repairTechnicianId || null),
       p_notes: repairNotes.trim() || null,
     })
     setRepairLoading(false)
@@ -593,6 +671,7 @@ export default function App() {
     }
     setRepairMessage(`Repair opened successfully. Reference: ${data?.repair_number || 'recorded'}.`)
     setRepairUnit(null)
+    setRepairTechnicianId('')
     setRepairIssue('')
     setRepairNotes('')
     setRepairSerialSearch('')
@@ -651,6 +730,53 @@ export default function App() {
     loadRepairs()
   }
 
+  async function handleAssignRepairTechnician() {
+    if (!selectedRepair || !repairTechnicianId) {
+      setRepairError('Select an active Technician before assigning this repair.')
+      return
+    }
+    setRepairLoading(true)
+    setRepairError('')
+    const { error } = await supabase.rpc('assign_repair_technician', {
+      p_shop_id: staff.shopId,
+      p_repair_id: selectedRepair.id,
+      p_technician_user_id: repairTechnicianId,
+    })
+    setRepairLoading(false)
+    if (error) {
+      setRepairError(error.message)
+      return
+    }
+    setRepairMessage('Technician assigned successfully.')
+    setSelectedRepair(null)
+    loadRepairs()
+  }
+
+  async function handleCancelRepair() {
+    if (!selectedRepair || !isOwnerOrManager) return
+    const reason = window.prompt('Enter the reason for cancelling this repair:')
+    if (reason === null) return
+    if (reason.trim().length < 3) {
+      setRepairError('Enter a cancellation reason with at least 3 characters.')
+      return
+    }
+    setRepairLoading(true)
+    setRepairError('')
+    const { error } = await supabase.rpc('cancel_repair', {
+      p_shop_id: staff.shopId,
+      p_repair_id: selectedRepair.id,
+      p_reason: reason.trim(),
+    })
+    setRepairLoading(false)
+    if (error) {
+      setRepairError(error.message)
+      return
+    }
+    setRepairMessage('Repair cancelled. The previous laptop status has been restored.')
+    setSelectedRepair(null)
+    loadRepairs()
+  }
+
   async function handleSearchLaptopHistory(event) {
     event.preventDefault()
     if (!historySerialSearch.trim()) {
@@ -672,11 +798,275 @@ export default function App() {
     setLaptopHistory(data)
   }
 
+  async function loadAuditActivity() {
+    if (!staff?.shopId) return
+    setAuditLoading(true)
+    setAuditError('')
+    const { data, error } = await supabase.rpc('get_audit_activity', {
+      p_shop_id: staff.shopId,
+      p_limit: 100,
+      p_before: null,
+    })
+    setAuditLoading(false)
+    if (error) {
+      setAuditError(error.message || 'Could not load audit activity.')
+      return
+    }
+    setAuditRows(Array.isArray(data) ? data : [])
+  }
+
+  useEffect(() => {
+    if (activeTab === 'Audit Activity' && staff?.shopId) loadAuditActivity()
+  }, [staff?.shopId, activeTab, auditRefresh])
+
+  useEffect(() => {
+    if (!staff?.shopId || activeTab !== 'Documents') return
+    let cancelled = false
+
+    async function loadDocumentSources() {
+      setDocumentsLoading(true)
+      setDocumentsError('')
+      try {
+        const commercialAccess = ['owner', 'manager', 'accountant'].includes(staff.role)
+        const workshopAccess = ['owner', 'manager', 'technician'].includes(staff.role)
+        const requests = [
+          supabase.from('shops')
+            .select('name, legal_name, phone, email, address, city, country, currency')
+            .eq('id', staff.shopId).maybeSingle(),
+          supabase.from('quotations')
+            .select('id, quotation_number, customer_name, customer_phone, customer_email, customer_address, quotation_date, valid_until, subtotal, discount, tax_amount, total_amount, status, terms_and_conditions, notes, created_at')
+            .eq('shop_id', staff.shopId)
+            .order('created_at', { ascending: false }).limit(100),
+          commercialAccess
+            ? supabase.from('sales')
+                .select('id, sale_number, status, subtotal_ugx, discount_ugx, tax_ugx, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name, customer_phone, payments(method, status, amount_ugx, reference, received_at)')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false }).limit(100)
+            : Promise.resolve({ data: [], error: null }),
+          workshopAccess
+            ? supabase.from('repairs')
+                .select('id, repair_number, status, issue_description, diagnosis, repair_work, repair_cost_ugx, final_condition, notes, opened_at, completed_at, created_at, technician_user_id, inventory_units(serial_number, products(title, brand, model, sku))')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false }).limit(100)
+            : Promise.resolve({ data: [], error: null }),
+          commercialAccess
+            ? supabase.from('returns')
+                .select('id, return_number, status, refund_method, refund_amount_ugx, reason, processed_at, created_at, return_items(outcome, quantity, unit_price_ugx, refund_amount_ugx, reason, inventory_units(serial_number, products(title, brand, model)))')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false }).limit(100)
+            : Promise.resolve({ data: [], error: null }),
+          commercialAccess
+            ? supabase.from('products')
+                .select('id, sku, brand, model, title, selling_price_ugx, is_active')
+                .eq('is_active', true).order('title', { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
+          commercialAccess
+            ? supabase.from('customers')
+                .select('id, full_name, phone, email, address')
+                .eq('shop_id', staff.shopId).order('full_name', { ascending: true })
+            : Promise.resolve({ data: [], error: null }),
+        ]
+        const [shopResult, quoteResult, salesResult, repairResult, returnResult, productResult, customerResult] = await Promise.all(requests)
+        const firstError = [shopResult, quoteResult, salesResult, repairResult, returnResult, productResult, customerResult].find((result) => result.error)
+        if (firstError) throw firstError.error
+        if (!cancelled) {
+          setDocumentShop(shopResult.data || null)
+          setDocumentQuotations(quoteResult.data || [])
+          setDocumentSales(salesResult.data || [])
+          setDocumentRepairs(repairResult.data || [])
+          setDocumentReturns(returnResult.data || [])
+          setDocumentProducts(productResult.data || [])
+          setDocumentCustomers(customerResult.data || [])
+        }
+      } catch (err) {
+        if (!cancelled) setDocumentsError(err.message || 'Could not load document records.')
+      } finally {
+        if (!cancelled) setDocumentsLoading(false)
+      }
+    }
+
+    loadDocumentSources()
+    return () => { cancelled = true }
+  }, [staff?.shopId, staff?.role, activeTab])
+
+  function resetDocumentPreview() {
+    setSelectedDocumentQuotation(null)
+    setSelectedDocumentRepair(null)
+    setSelectedDocumentReturn(null)
+    setSelectedSale(null)
+    setSaleDetails([])
+    setSalePayments([])
+    setSaleDetailsError('')
+  }
+
+  function startNewQuotation() {
+    resetDocumentPreview()
+    setDocumentType('Quotation')
+    setQuotationCustomerId('')
+    setQuotationForm({
+      customer_name: '',
+      customer_phone: '',
+      customer_email: '',
+      customer_address: '',
+      valid_until: '',
+      discount: '0',
+      tax_amount: '0',
+      terms_and_conditions: 'Prices are valid until the date shown. Goods remain subject to availability.',
+      notes: '',
+    })
+    setQuotationItems([{ product_id: '', description: '', quantity: '1', unit_price: '', discount: '0' }])
+    setQuotationError('')
+    setQuotationMessage('')
+  }
+
+  function selectQuotationCustomer(customerId) {
+    setQuotationCustomerId(customerId)
+    const customer = documentCustomers.find((row) => row.id === customerId)
+    if (!customer) return
+    setQuotationForm((current) => ({
+      ...current,
+      customer_name: customer.full_name || '',
+      customer_phone: customer.phone || '',
+      customer_email: customer.email || '',
+      customer_address: customer.address || '',
+    }))
+  }
+
+  function updateQuotationItem(index, field, value) {
+    setQuotationItems((current) => current.map((item, itemIndex) =>
+      itemIndex === index ? { ...item, [field]: value } : item
+    ))
+  }
+
+  function selectQuotationProduct(index, productId) {
+    const product = documentProducts.find((row) => row.id === productId)
+    setQuotationItems((current) => current.map((item, itemIndex) =>
+      itemIndex === index
+        ? {
+            ...item,
+            product_id: productId,
+            description: product ? [product.brand, product.model].filter(Boolean).join(' ') || product.title : item.description,
+            unit_price: product ? String(product.selling_price_ugx || 0) : item.unit_price,
+          }
+        : item
+    ))
+  }
+
+  async function handleCreateQuotation(event) {
+    event.preventDefault()
+    setQuotationError('')
+    setQuotationMessage('')
+    if (!quotationForm.customer_name.trim()) {
+      setQuotationError('Enter the customer name before creating the quotation.')
+      return
+    }
+    const cleanItems = quotationItems.map((item) => ({
+      product_id: item.product_id || null,
+      description: item.description.trim(),
+      quantity: Number(item.quantity),
+      unit_price: Math.round(Number(item.unit_price)),
+      discount: Math.round(Number(item.discount || 0)),
+    }))
+    if (!cleanItems.length || cleanItems.some((item) =>
+      !item.description || !Number.isFinite(item.quantity) || item.quantity <= 0 ||
+      !Number.isFinite(item.unit_price) || item.unit_price < 0 ||
+      !Number.isFinite(item.discount) || item.discount < 0
+    )) {
+      setQuotationError('Check each line description, quantity, price and discount.')
+      return
+    }
+    setQuotationSaving(true)
+    try {
+      const { data, error } = await supabase.rpc('create_quotation_document', {
+        p_shop_id: staff.shopId,
+        p_customer_id: quotationCustomerId || null,
+        p_customer_name: quotationForm.customer_name.trim(),
+        p_customer_phone: quotationForm.customer_phone.trim() || null,
+        p_customer_email: quotationForm.customer_email.trim() || null,
+        p_customer_address: quotationForm.customer_address.trim() || null,
+        p_valid_until: quotationForm.valid_until || null,
+        p_discount: Math.round(Number(quotationForm.discount || 0)),
+        p_tax_amount: Math.round(Number(quotationForm.tax_amount || 0)),
+        p_terms_and_conditions: quotationForm.terms_and_conditions.trim() || null,
+        p_notes: quotationForm.notes.trim() || null,
+        p_items: cleanItems,
+      })
+      if (error) throw error
+      const quotation = { ...data, items: cleanItems }
+      setSelectedDocumentQuotation(quotation)
+      setDocumentQuotations((current) => [quotation, ...current.filter((row) => row.id !== quotation.id)])
+      setQuotationMessage('Quotation saved. Review the preview, then print or save as PDF.')
+    } catch (err) {
+      setQuotationError(err.message || 'Could not save the quotation.')
+    } finally {
+      setQuotationSaving(false)
+    }
+  }
+
+  async function openDocumentQuotation(quotation) {
+    setQuotationError('')
+    setSelectedDocumentQuotation(null)
+    const { data, error } = await supabase
+      .from('quotation_items')
+      .select('id, product_id, description, quantity, unit_price, discount, line_total')
+      .eq('quotation_id', quotation.id)
+      .eq('shop_id', staff.shopId)
+      .order('created_at', { ascending: true })
+    if (error) {
+      setDocumentsError(error.message || 'Could not load quotation items.')
+      return
+    }
+    setSelectedDocumentQuotation({ ...quotation, items: data || [] })
+  }
+
+  async function openDocumentSale(sale, type) {
+    resetDocumentPreview()
+    setDocumentType(type)
+    setDocumentsError('')
+    await openSaleDetails(sale)
+  }
+
+  function openDocumentRepair(repair, type) {
+    resetDocumentPreview()
+    setDocumentType(type)
+    setSelectedDocumentRepair(repair)
+  }
+
+  function openDocumentReturn(returnRecord) {
+    resetDocumentPreview()
+    setDocumentType('Credit Note')
+    setSelectedDocumentReturn(returnRecord)
+  }
+
+  function printCurrentDocument() {
+    window.print()
+  }
+
+  async function loadRepairTechnicians() {
+    if (!staff?.shopId || !isOwnerOrManager) {
+      setRepairTechnicians([])
+      return
+    }
+    const { data, error } = await supabase.rpc('get_shop_employees', {
+      target_shop_id: staff.shopId,
+    })
+    if (error) {
+      setRepairError(error.message || 'Could not load active Technicians.')
+      return
+    }
+    setRepairTechnicians((data || []).filter((member) =>
+      member.role === 'technician' && member.is_active !== false
+    ))
+  }
+
   useEffect(() => {
     if (!staff?.shopId) return
-    if (activeTab === 'Repairs') loadRepairs()
+    if (activeTab === 'Repairs') {
+      loadRepairs()
+      if (isOwnerOrManager) loadRepairTechnicians()
+    }
     if (activeTab === 'Returns') loadReturns()
-  }, [staff?.shopId, activeTab])
+  }, [staff?.shopId, activeTab, role])
 
   async function handleSignOut() {
     await supabase.auth.signOut()
@@ -803,34 +1193,52 @@ export default function App() {
     if (!staff?.shopId || activeTab !== 'Overview') return
 
     let cancelled = false
-    const financialRoles = ['owner', 'shop_admin', 'manager', 'accountant']
-    const isFinancialUser = financialRoles.includes(staff.role)
+    const financialRoles = ['owner', 'manager', 'accountant']
+    const workshopRoles = ['owner', 'manager', 'technician']
+    const dateParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Kampala',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date()).map((part) => [part.type, part.value]))
+    const today = `${dateParts.year}-${dateParts.month}-${dateParts.day}`
+    const monthStart = `${dateParts.year}-${dateParts.month}-01`
 
     async function loadDashboard() {
       setDashboardLoading(true)
       setDashboardError('')
 
       try {
-        if (isFinancialUser) {
-          const { data, error } = await supabase
-            .from('sales')
-            .select('id, sale_number, status, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name')
-            .eq('shop_id', staff.shopId)
-            .order('created_at', { ascending: false })
-            .limit(500)
+        const requests = [
+          supabase.rpc('get_dashboard_summary', {
+            p_shop_id: staff.shopId,
+            p_from: monthStart,
+            p_to: today,
+          }),
+          financialRoles.includes(staff.role)
+            ? supabase.from('sales')
+                .select('id, sale_number, status, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false })
+                .limit(12)
+            : Promise.resolve({ data: [], error: null }),
+          workshopRoles.includes(staff.role)
+            ? supabase.from('repairs')
+                .select('id, repair_number, status, issue_description, opened_at, created_at, technician_user_id')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false })
+                .limit(100)
+            : Promise.resolve({ data: [], error: null }),
+        ]
+        const [summaryResult, salesResult, repairsResult] = await Promise.all(requests)
+        if (summaryResult.error) throw summaryResult.error
+        if (salesResult.error) throw salesResult.error
+        if (repairsResult.error) throw repairsResult.error
 
-          if (error) throw error
-          if (!cancelled) setDashboardSales(data || [])
-        } else if (staff.role === 'technician') {
-          const { data, error } = await supabase
-            .from('repairs')
-            .select('*')
-            .eq('shop_id', staff.shopId)
-            .order('created_at', { ascending: false })
-            .limit(500)
-
-          if (error) throw error
-          if (!cancelled) setDashboardRepairs(data || [])
+        if (!cancelled) {
+          setDashboardSummary(summaryResult.data || null)
+          setDashboardSales(salesResult.data || [])
+          setDashboardRepairs(repairsResult.data || [])
         }
       } catch (err) {
         if (!cancelled) setDashboardError(err.message || 'Could not load the overview.')
@@ -2336,28 +2744,36 @@ export default function App() {
         Number(item.reorder_level || 0)
     ).length
 
-    const financialRoles = ['owner', 'shop_admin', 'manager', 'accountant']
+    const financialRoles = ['owner', 'manager', 'accountant']
     const canViewFinancialOverview = financialRoles.includes(role)
-    const todayStart = new Date()
-    todayStart.setHours(0, 0, 0, 0)
-    const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1)
-
-    const salesToday = dashboardSales.filter((sale) => new Date(sale.created_at) >= todayStart)
-    const salesThisMonth = dashboardSales.filter((sale) => new Date(sale.created_at) >= monthStart)
+    const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Kampala',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date()).map((part) => [part.type, part.value]))
+    const todayKey = `${todayParts.year}-${todayParts.month}-${todayParts.day}`
+    const monthKey = `${todayParts.year}-${todayParts.month}`
+    const salesToday = dashboardSales.filter((sale) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date(sale.created_at)) === todayKey)
+    const salesThisMonth = dashboardSales.filter((sale) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date(sale.created_at)).startsWith(monthKey))
     const completedDashboardSales = dashboardSales.filter((sale) => sale.status === 'completed')
     const partiallyPaidDashboardSales = dashboardSales.filter((sale) => sale.status === 'partially_paid')
-    const outstandingBalance = dashboardSales.reduce(
+    const todaySummary = dashboardSummary?.sales?.daily?.find((item) => item.day === todayKey)
+    const outstandingBalance = Number(dashboardSummary?.sales?.outstanding_ugx ?? dashboardSales.reduce(
       (sum, sale) => sum + Math.max(0, Number(sale.total_ugx || 0) - Number(sale.amount_paid_ugx || 0)),
       0
-    )
-    const salesTodayTotal = salesToday.reduce((sum, sale) => sum + Number(sale.total_ugx || 0), 0)
-    const monthSalesTotal = salesThisMonth.reduce((sum, sale) => sum + Number(sale.total_ugx || 0), 0)
-    const paymentsReceivedTotal = dashboardSales.reduce((sum, sale) => sum + Number(sale.amount_paid_ugx || 0), 0)
+    ))
+    const salesTodayTotal = Number(todaySummary?.revenue_ugx ?? salesToday.reduce((sum, sale) => sum + Number(sale.total_ugx || 0), 0))
+    const salesTodayCount = Number(todaySummary?.sales_count ?? salesToday.length)
+    const monthSalesTotal = Number(dashboardSummary?.sales?.revenue_ugx ?? salesThisMonth.reduce((sum, sale) => sum + Number(sale.total_ugx || 0), 0))
+    const monthSalesCount = Number(dashboardSummary?.sales?.sales_count ?? salesThisMonth.length)
+    const paymentsReceivedTotal = Number(dashboardSummary?.finance?.confirmed_payments_ugx ?? dashboardSummary?.sales?.collected_ugx ?? dashboardSales.reduce((sum, sale) => sum + Number(sale.amount_paid_ugx || 0), 0))
 
     const repairStatusText = (repair) => String(repair.status || '').toLowerCase()
-    const repairsWaiting = dashboardRepairs.filter((repair) => ['pending', 'received', 'open'].includes(repairStatusText(repair))).length
-    const repairsInProgress = dashboardRepairs.filter((repair) => ['diagnosing', 'in_progress', 'in progress', 'repairing'].includes(repairStatusText(repair))).length
-    const repairsCompleted = dashboardRepairs.filter((repair) => ['completed', 'repaired', 'ready'].includes(repairStatusText(repair))).length
+    const repairsWaiting = Number(dashboardSummary?.workshop?.open_repairs ?? dashboardRepairs.filter((repair) => ['pending', 'received', 'open'].includes(repairStatusText(repair))).length)
+    const repairsInProgress = Number(dashboardSummary?.workshop?.assigned_to_me ?? dashboardRepairs.filter((repair) => repair.technician_user_id === staff?.userId && !['completed', 'cancelled'].includes(repairStatusText(repair))).length)
+    const repairsCompleted = Number(dashboardSummary?.workshop?.completed_repairs ?? dashboardRepairs.filter((repair) => ['completed', 'repaired', 'ready'].includes(repairStatusText(repair))).length)
+    const repairRecordsTotal = Number(dashboardSummary?.workshop?.total_repair_records ?? dashboardRepairs.length)
 
     const selectedReportDate = new Date(`${reportDate}T00:00:00`)
     const reportStart = new Date(selectedReportDate)
@@ -2597,35 +3013,42 @@ export default function App() {
           </div>
 
           <nav className="pos-nav" aria-label="Main navigation">
+            <div className="nav-search-wrap">
+              <input className="nav-search" value={navSearch} onChange={(event) => setNavSearch(event.target.value)} placeholder="Search features..." aria-label="Search features" />
+            </div>
             {[
-              ['Overview', '▦'],
-              ['Inventory', '▤'],
-              ['Stock Management', '▣'],
-              ...(['owner', 'shop_admin', 'manager', 'accountant', 'inventory_manager', 'technician'].includes(staff.role) ? [['Stock Transfers', '⇄']] : []),
-              ['Receive Stock', '+'],
-              ['Stock Adjustments', '−'],
-              ...(canManageRepairs || isAccountant ? [['Repairs', '⌕']] : []),
-              ...(canViewHistory ? [['Laptop History', '◷']] : []),
-              ...(canProcessReturns || isAccountant ? [['Returns', '↩']] : []),
-              ...(['owner', 'shop_admin', 'manager', 'salesperson', 'accountant'].includes(staff.role) ? [['Point of sale', '＋'], ['Sales history', '↗']] : []),
-              ...(canManagePayments ? [['Payments', '¤']] : []),
-              ...(['owner', 'shop_admin', 'manager', 'accountant'].includes(staff.role) ? [['Reports', '▥']] : []),
-              ...(['owner', 'shop_admin', 'manager', 'salesperson'].includes(staff.role) ? [['Customers', '○']] : []),
-            ].map(([label, symbol]) => (
-              <button key={label} className={`nav-item ${activeTab === label ? 'active' : ''}`} onClick={() => {
-                if (label === 'Customers') { setSelectedCustomer(null); setCustomerFormOpen(false) }
-                setActiveTab(label)
-              }}>
-                <span className="nav-symbol">{symbol}</span>{label}
-                {label === 'Inventory' && <span className="nav-count">{inventory.length}</span>}
-                {label === 'Customers' && <span className="nav-count">{customers.length}</span>}
-              </button>
-            ))}
-            {['owner', 'manager', 'shop_admin'].includes(staff.role) && (
-              <button className={`nav-item ${activeTab === 'Employee Management' ? 'active' : ''}`} onClick={() => setActiveTab('Employee Management')}>
-                <span className="nav-symbol">♙</span>Employee Management<span className="nav-count">{employeeRows.length}</span>
-              </button>
-            )}
+              { title: 'Overview', items: [['Overview', '▦', true]] },
+              { title: 'Retail', items: [['Point of sale', '＋', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', '↗', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', '○', ['owner', 'manager'].includes(staff.role)]] },
+              { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory]] },
+              { title: 'Finance', items: [['Payments', '¤', canManagePayments]] },
+              { title: 'Documents', items: [['Documents', '▧', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)]] },
+              { title: 'People', items: [['Employee Management', '♙', isOwnerOrManager]] },
+              { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
+              { title: 'Settings', items: [['Settings', '⚙', true]] },
+            ].map((group) => {
+              const visibleItems = group.items.filter(([label, symbol, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase()))
+              if (!visibleItems.length) return null
+              return (
+                <div className="nav-group" key={group.title}>
+                  <span className="nav-group-title">{group.title}</span>
+                  {visibleItems.map(([label, symbol]) => (
+                    <button key={label} className={`nav-item ${activeTab === label ? 'active' : ''}`} onClick={() => {
+                      if (label === 'Customers') { setSelectedCustomer(null); setCustomerFormOpen(false) }
+                      if (label === 'Documents') { resetDocumentPreview(); setDocumentType('Quotation'); setDocumentSearch('') }
+                      setActiveTab(label)
+                    }}>
+                      <span className="nav-symbol">{symbol}</span>{label}
+                      {label === 'Inventory' && <span className="nav-count">{inventory.length}</span>}
+                      {label === 'Customers' && <span className="nav-count">{customers.length}</span>}
+                      {label === 'Employee Management' && <span className="nav-count">{employeeRows.length}</span>}
+                    </button>
+                  ))}
+                </div>
+              )
+            })}
+            {navSearch.trim() && ![
+              ['Overview', true], ['Documents', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Point of sale', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', ['owner', 'manager'].includes(staff.role)], ['Inventory', true], ['Stock Management', true], ['Receive Stock', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', canManageRepairs], ['Returns', canProcessReturns || isAccountant], ['Laptop History', canViewHistory], ['Payments', canManagePayments], ['Employee Management', isOwnerOrManager], ['Reports', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Settings', true],
+            ].some(([label, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase())) && <p className="nav-no-results">No matching features</p>}}
           </nav>
 
           <div className="sidebar-user">
@@ -2687,7 +3110,13 @@ export default function App() {
                                 ? 'Track revenue, sales performance and payment collections.'
                                 : activeTab === 'Employee Management'
                                   ? 'View staff accounts, assigned roles and account status.'
-                                  : 'Record damaged, missing, returned or internally used stock.'}
+                                  : activeTab === 'Documents'
+                                ? 'Generate and print quotations, invoices, receipts and Workshop documents.'
+                              : activeTab === 'Audit Activity'
+                                    ? 'Review who changed important shop records and when.'
+                                    : activeTab === 'Settings'
+                                      ? 'Review your active shop, account and access role.'
+                                      : 'Record damaged, missing, returned or internally used stock.'}
                 </p>
               </div>
 
@@ -2703,17 +3132,17 @@ export default function App() {
                       <article className="stat-card">
                         <div className="stat-top"><span>Sales today</span><span className="stat-icon green">¤</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : formatUGX(salesTodayTotal)}</strong>
-                        <span className="stat-description">{salesToday.length} sale{salesToday.length === 1 ? '' : 's'} recorded today</span>
+                        <span className="stat-description">{salesTodayCount} sale{salesTodayCount === 1 ? '' : 's'} recorded today</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Sales this month</span><span className="stat-icon blue">▥</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : formatUGX(monthSalesTotal)}</strong>
-                        <span className="stat-description">{salesThisMonth.length} sale{salesThisMonth.length === 1 ? '' : 's'} this month</span>
+                        <span className="stat-description">{monthSalesCount} sale{monthSalesCount === 1 ? '' : 's'} this month</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Payments received</span><span className="stat-icon purple">✓</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : formatUGX(paymentsReceivedTotal)}</strong>
-                        <span className="stat-description">Recorded amount received</span>
+                        <span className="stat-description">Confirmed collections this month</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Outstanding balance</span><span className="stat-icon orange">!</span></div>
@@ -2725,8 +3154,8 @@ export default function App() {
                     <section className="panel-card quick-panel">
                       <div className="panel-heading">
                         <div>
-                          <h2>Sales overview</h2>
-                          <p>{completedDashboardSales.length} completed sales, {partiallyPaidDashboardSales.length} awaiting full payment.</p>
+                          <h2>Recent sales</h2>
+                          <p>The latest recorded transactions for this shop.</p>
                         </div>
                       </div>
                       <div className="table-scroll">
@@ -2753,14 +3182,14 @@ export default function App() {
                   <>
                     <div className="stats-grid">
                       <article className="stat-card">
-                        <div className="stat-top"><span>Repairs waiting</span><span className="stat-icon orange">!</span></div>
+                        <div className="stat-top"><span>Active repairs</span><span className="stat-icon orange">!</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairsWaiting}</strong>
-                        <span className="stat-description">Waiting for repair work</span>
+                        <span className="stat-description">Cases not yet completed or cancelled</span>
                       </article>
                       <article className="stat-card">
-                        <div className="stat-top"><span>In progress</span><span className="stat-icon blue">⌕</span></div>
+                        <div className="stat-top"><span>Assigned to me</span><span className="stat-icon blue">⌕</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairsInProgress}</strong>
-                        <span className="stat-description">Currently being worked on</span>
+                        <span className="stat-description">Assigned to your account</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Completed repairs</span><span className="stat-icon green">✓</span></div>
@@ -2769,7 +3198,7 @@ export default function App() {
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Total repair records</span><span className="stat-icon purple">▤</span></div>
-                        <strong className="stat-number">{dashboardLoading ? 'Loading...' : dashboardRepairs.length}</strong>
+                        <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairRecordsTotal}</strong>
                         <span className="stat-description">Operational repair history</span>
                       </article>
                     </div>
@@ -2778,7 +3207,7 @@ export default function App() {
                       <div className="panel-heading">
                         <div>
                           <h2>Repair activity</h2>
-                          <p>Recent repair work for this shop.</p>
+                          <p>{isTechnician ? 'Recent repair work assigned to you.' : 'Recent repair work for this shop.'}</p>
                         </div>
                       </div>
                       <div className="table-scroll">
@@ -2789,7 +3218,7 @@ export default function App() {
                               <tr key={repair.id}>
                                 <td>{repair.repair_number || repair.id}</td>
                                 <td>{String(repair.status || '').replaceAll('_', ' ')}</td>
-                                <td>{repair.issue || repair.problem || 'No issue recorded'}</td>
+                                <td>{repair.issue_description || 'No issue recorded'}</td>
                                 <td>{repair.created_at ? new Date(repair.created_at).toLocaleString() : '—'}</td>
                               </tr>
                             ))}
@@ -2801,6 +3230,41 @@ export default function App() {
                   </>
                 ) : (
                   <div className="dashboard-note"><span className="note-icon">i</span><p>Your overview is limited to your assigned role.</p></div>
+                )}
+                {dashboardSummary?.inventory && (
+                  <section className="panel-card dashboard-inventory-summary">
+                    <div className="panel-heading"><div><h2>Inventory overview</h2><p>Current stock position across tracked products and serialized units.</p></div></div>
+                    <div className="stats-grid">
+                      <article className="stat-card"><div className="stat-top"><span>Tracked products</span><span className="stat-icon blue">▤</span></div><strong className="stat-number">{dashboardSummary.inventory.tracked_products}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Available serialized units</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{dashboardSummary.inventory.serialized_units_available}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Low stock</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{dashboardSummary.inventory.low_stock_products}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Out of stock</span><span className="stat-icon purple">−</span></div><strong className="stat-number">{dashboardSummary.inventory.out_of_stock_products}</strong></article>
+                      {dashboardSummary.people && <article className="stat-card"><div className="stat-top"><span>Active employees</span><span className="stat-icon blue">♙</span></div><strong className="stat-number">{dashboardSummary.people.active_employees}</strong></article>}
+                    </div>
+                  </section>
+                )}
+                {dashboardSummary?.workshop && (
+                  <section className="panel-card dashboard-workshop-summary">
+                    <div className="panel-heading"><div><h2>Workshop overview</h2><p>Current active workload, assignments and completed repair records.</p></div></div>
+                    <div className="stats-grid">
+                      <article className="stat-card"><div className="stat-top"><span>Active repairs</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{dashboardSummary.workshop.open_repairs}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Assigned to me</span><span className="stat-icon blue">⌕</span></div><strong className="stat-number">{dashboardSummary.workshop.assigned_to_me}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Waiting for parts</span><span className="stat-icon purple">…</span></div><strong className="stat-number">{dashboardSummary.workshop.waiting_for_parts}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Completed repairs</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{dashboardSummary.workshop.completed_repairs}</strong></article>
+                    </div>
+                  </section>
+                )}
+                {dashboardSummary?.finance && (
+                  <section className="panel-card dashboard-finance-summary">
+                    <div className="panel-heading"><div><h2>Finance overview</h2><p>Confirmed collections, expenses awaiting approval and payroll obligations.</p></div></div>
+                    <div className="stats-grid">
+                      <article className="stat-card"><div className="stat-top"><span>Confirmed payments</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.confirmed_payments_ugx)}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Paid expenses</span><span className="stat-icon blue">¤</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.paid_expenses)}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Pending expenses</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.expenses_pending_approval_amount)}</strong><span className="stat-description">{dashboardSummary.finance.expenses_pending_approval_count} awaiting approval</span></article>
+                      <article className="stat-card"><div className="stat-top"><span>Payroll outstanding</span><span className="stat-icon purple">▤</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.payroll_outstanding)}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Pending payments</span><span className="stat-icon orange">…</span></div><strong className="stat-number">{formatUGX(dashboardSummary.finance.pending_payments_ugx)}</strong><span className="stat-description">{dashboardSummary.finance.pending_payments_count} awaiting confirmation</span></article>
+                    </div>
+                  </section>
                 )}
               </>
             )}
@@ -3094,7 +3558,7 @@ export default function App() {
                                 <td className="price-cell">{formatUGX(unit.purchase_cost_ugx)}</td>
                                 <td>{unit.received_at ? new Date(unit.received_at).toLocaleDateString() : '—'}</td>
                                 <td>
-                                  {['shop_admin', 'inventory_manager'].includes(staff.role) && !['sold', 'reserved', 'written_off'].includes(unit.status) ? (
+                                  {['owner', 'manager', 'accountant'].includes(staff.role) && !['sold', 'reserved', 'written_off'].includes(unit.status) ? (
                                     <button className="stock-adjust-button" type="button" onClick={() => openStockAdjustment(unit)}>Adjust</button>
                                   ) : <span className="muted-action">No action</span>}
                                 </td>
@@ -4084,7 +4548,7 @@ export default function App() {
                       <label>Email address<input type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} required maxLength={320} placeholder="employee@example.com" /></label>
                       <label>Phone number<input type="tel" value={invitePhone} onChange={(event) => setInvitePhone(event.target.value)} maxLength={30} placeholder="e.g. 07..." /></label>
                       <label>Role<select value={inviteRole} onChange={(event) => setInviteRole(event.target.value)}>
-                        {(staff.role === 'owner' ? ['manager', 'accountant', 'technician', 'salesperson', 'inventory_manager', 'owner'] : staff.role === 'manager' ? ['manager', 'accountant', 'technician'] : ['manager', 'accountant', 'technician', 'salesperson', 'inventory_manager']).map((role) => <option key={role} value={role}>{role.replaceAll('_', ' ')}</option>)}
+                        {(staff.role === 'owner' ? ['manager', 'accountant', 'technician'] : ['accountant', 'technician']).map((role) => <option key={role} value={role}>{role.replaceAll('_', ' ')}</option>)}
                       </select></label>
                     </div>
                     {inviteError && <div className="inventory-error" role="alert">{inviteError}</div>}
@@ -4245,7 +4709,7 @@ export default function App() {
                     <div className="panel-card"><strong>{returnUnit.products?.title || 'Laptop'}</strong><p>Serial: {returnUnit.serial_number} · Sale: {returnSale.sale_number || returnSale.id}</p></div>
                     <div className="form-field"><label>Return outcome</label><select value={returnOutcome} onChange={(e) => setReturnOutcome(e.target.value)}><option value="return_to_stock">Return to stock</option><option value="under_repair">Send for repair</option><option value="damaged">Mark as damaged</option></select></div>
                     <div className="form-field"><label>Refund method</label><select value={returnRefundMethod} onChange={(e) => setReturnRefundMethod(e.target.value)}><option value="cash">Cash</option><option value="mobile_money">Mobile Money</option><option value="bank">Bank</option></select></div>
-                    <div className="form-field"><label>Refund amount</label><input type="number" min="0" value={returnRefundAmount} onChange={(e) => setReturnRefundAmount(e.target.value)} /></div>
+                    <div className="form-field"><label>Refund amount (maximum UGX {returnMaxRefund.toLocaleString()})</label><input type="number" min="0" max={returnMaxRefund} value={returnRefundAmount} onChange={(e) => setReturnRefundAmount(e.target.value)} /></div>
                     <div className="form-field"><label>Reason</label><textarea rows="3" value={returnReason} onChange={(e) => setReturnReason(e.target.value)} required /></div>
                     <div className="form-field"><label>Notes</label><textarea rows="3" value={returnNotes} onChange={(e) => setReturnNotes(e.target.value)} /></div>
                     <button className="primary-action" disabled={returnLoading}>{returnLoading ? 'Processing...' : 'Process return'}</button>
@@ -4272,6 +4736,7 @@ export default function App() {
                   {repairUnit && (
                     <form className="stock-adjust-form" onSubmit={handleOpenRepair}>
                       <div className="panel-card"><strong>{repairUnit.products?.title || 'Laptop'}</strong><p>Serial: {repairUnit.serial_number} · Current status: {String(repairUnit.status).replaceAll('_', ' ')}</p></div>
+                      {isOwnerOrManager && <div className="form-field"><label>Assign Technician</label><select value={repairTechnicianId} onChange={(e) => setRepairTechnicianId(e.target.value)}><option value="">Leave unassigned</option>{repairTechnicians.map((technician) => <option key={technician.user_id} value={technician.user_id}>{technician.full_name || technician.email || 'Technician'}</option>)}</select></div>}
                       <div className="form-field"><label>Issue description</label><textarea rows="4" value={repairIssue} onChange={(e) => setRepairIssue(e.target.value)} required /></div>
                       <div className="form-field"><label>Notes</label><textarea rows="3" value={repairNotes} onChange={(e) => setRepairNotes(e.target.value)} /></div>
                       <button className="primary-action" disabled={repairLoading}>{repairLoading ? 'Opening...' : 'Open repair'}</button>
@@ -4280,10 +4745,14 @@ export default function App() {
                 </section>}
                 <section className="panel-card stock-history-panel">
                   <div className="panel-heading"><div><h2>Repair cases</h2><p>{canManageRepairs ? 'Select a case to update progress or complete the repair.' : 'View repair records and repair costs.'}</p></div><button className="refresh-button" onClick={loadRepairs}>Refresh</button></div>
-                  <div className="table-scroll"><table className="inventory-table"><thead><tr><th>Repair</th><th>Laptop</th><th>Serial</th><th>Status</th><th>Opened</th><th>Action</th></tr></thead><tbody>{repairRows.map((repair) => <tr key={repair.id}><td>{repair.repair_number}</td><td>{repair.inventory_units?.products?.title || 'Laptop'}</td><td>{repair.inventory_units?.serial_number || '—'}</td><td>{String(repair.status).replaceAll('_', ' ')}</td><td>{repair.opened_at ? new Date(repair.opened_at).toLocaleString() : '—'}</td><td>{canManageRepairs ? <button className="stock-adjust-button" onClick={() => { setSelectedRepair(repair); setRepairStatus(repair.status === 'open' ? 'diagnosing' : repair.status); setRepairDiagnosis(repair.diagnosis || ''); setRepairWork(repair.repair_work || ''); setRepairCost(String(repair.repair_cost_ugx || 0)); }}>Manage</button> : 'View only'}</td></tr>)}</tbody></table></div>
+                  <div className="table-scroll"><table className="inventory-table"><thead><tr><th>Repair</th><th>Laptop</th><th>Serial</th><th>Technician</th><th>Status</th><th>Opened</th><th>Action</th></tr></thead><tbody>{repairRows.map((repair) => <tr key={repair.id}><td>{repair.repair_number}</td><td>{repair.inventory_units?.products?.title || 'Laptop'}</td><td>{repair.inventory_units?.serial_number || '—'}</td><td>{repairTechnicians.find((technician) => technician.user_id === repair.technician_user_id)?.full_name || (repair.technician_user_id ? 'Assigned Technician' : 'Unassigned')}</td><td>{String(repair.status).replaceAll('_', ' ')}</td><td>{repair.opened_at ? new Date(repair.opened_at).toLocaleString() : '—'}</td><td>{canManageRepairs ? <button className="stock-adjust-button" onClick={() => { setSelectedRepair(repair); setRepairStatus(repair.status === 'open' ? 'diagnosing' : repair.status); setRepairDiagnosis(repair.diagnosis || ''); setRepairWork(repair.repair_work || ''); setRepairCost(String(repair.repair_cost_ugx || 0)); setRepairTechnicianId(repair.technician_user_id || ''); }}>Manage</button> : 'View only'}</td></tr>)}</tbody></table></div>
                   {canManageRepairs && selectedRepair && (
                     <div className="stock-adjust-modal" style={{ marginTop: 20 }}>
                       <div className="panel-heading"><div><h2>{selectedRepair.repair_number}</h2><p>{selectedRepair.inventory_units?.serial_number}</p></div><button className="modal-close" onClick={() => setSelectedRepair(null)}>×</button></div>
+                      {isOwnerOrManager && <form className="stock-adjust-form" onSubmit={(event) => { event.preventDefault(); handleAssignRepairTechnician(); }}>
+                        <div className="form-field"><label>Assigned Technician</label><select value={repairTechnicianId} onChange={(e) => setRepairTechnicianId(e.target.value)}><option value="">Select Technician</option>{repairTechnicians.map((technician) => <option key={technician.user_id} value={technician.user_id}>{technician.full_name || technician.email || 'Technician'}</option>)}</select></div>
+                        <button className="stock-adjust-button" disabled={repairLoading || !repairTechnicianId}>Save assignment</button>
+                      </form>}
                       <form className="stock-adjust-form" onSubmit={handleUpdateRepair}>
                         <div className="form-field"><label>Repair status</label><select value={repairStatus} onChange={(e) => setRepairStatus(e.target.value)}><option value="diagnosing">Diagnosing</option><option value="in_progress">In progress</option><option value="waiting_for_parts">Waiting for parts</option></select></div>
                         <div className="form-field"><label>Diagnosis</label><textarea rows="3" value={repairDiagnosis} onChange={(e) => setRepairDiagnosis(e.target.value)} /></div>
@@ -4298,6 +4767,7 @@ export default function App() {
                         <div className="form-field"><label>Repair work completed</label><textarea rows="4" value={repairWork} onChange={(e) => setRepairWork(e.target.value)} required /></div>
                         <button className="primary-action" disabled={repairLoading}>{repairLoading ? 'Completing...' : 'Complete repair'}</button>
                       </form>
+                      {isOwnerOrManager && <button type="button" className="refresh-button" onClick={handleCancelRepair} disabled={repairLoading}>Cancel repair</button>}
                     </div>
                   )}
                 </section>
@@ -4316,6 +4786,291 @@ export default function App() {
                   <section className="stock-history-panel"><h3>Stock movements</h3>{laptopHistory.stock_movements?.length ? laptopHistory.stock_movements.map((item) => <div className="panel-card" key={item.id}><strong>{String(item.movement_type).replaceAll('_', ' ')}</strong><p>{item.reference || 'No reference'} · {item.reason || 'No reason'} · {new Date(item.created_at).toLocaleString()}</p></div>) : <p>No stock movements recorded.</p>}</section>
                   <section className="stock-history-panel"><h3>Audit events</h3>{laptopHistory.audit_events?.length ? laptopHistory.audit_events.map((item, index) => <div className="panel-card" key={`${item.created_at}-${index}`}><strong>{String(item.action).replaceAll('_', ' ')}</strong><p>{new Date(item.created_at).toLocaleString()}</p></div>) : <p>No audit events recorded.</p>}</section>
                 </>}
+              </section>
+            )}
+
+
+            {activeTab === 'Documents' && (
+              <section className="documents-page">
+                <div className="documents-intro panel-card">
+                  <div>
+                    <span className="welcome-label">DOCUMENT CENTRE</span>
+                    <h2>Business documents</h2>
+                    <p>Generate professional documents from saved POS, payment, return and Workshop records.</p>
+                  </div>
+                  <span className="document-print-hint">Print or save as PDF</span>
+                </div>
+
+                <div className="document-type-grid no-print">
+                  {(canManagePayments
+                    ? [
+                        ['Quotation', '▤', 'Prepare a priced offer for a customer'],
+                        ['Invoice', '▧', 'Print a sales invoice with its balance'],
+                        ['Receipt', '▣', 'Print confirmed payment details'],
+                        ['Delivery Note', '⇧', 'List items issued to a customer'],
+                        ['Credit Note', '↩', 'Document a processed customer return'],
+                      ]
+                    : []).concat(canManageRepairs
+                      ? [
+                          ['Job Card', '⌕', 'Record the device and reported fault'],
+                          ['Service Report', '✓', 'Document diagnosis and repair work'],
+                        ]
+                      : []).map(([type, symbol, description]) => (
+                        <button
+                          type="button"
+                          key={type}
+                          className={`document-type-card ${documentType === type ? 'active' : ''}`}
+                          onClick={() => {
+                            resetDocumentPreview()
+                            setDocumentType(type)
+                            setDocumentSearch('')
+                            setDocumentsError('')
+                            setQuotationError('')
+                            setQuotationMessage('')
+                          }}
+                        >
+                          <span className="document-type-icon">{symbol}</span>
+                          <strong>{type}</strong>
+                          <small>{description}</small>
+                        </button>
+                      ))}
+                </div>
+
+                {documentsLoading && <div className="inventory-state no-print">Loading document records...</div>}
+                {documentsError && <div className="inventory-error no-print" role="alert">{documentsError}</div>}
+
+                <div className="documents-workspace">
+                  <div className="documents-source-panel no-print">
+                    {documentType === 'Quotation' && canManagePayments && (
+                      <>
+                        <div className="panel-heading"><div><h2>Create quotation</h2><p>Save the quotation and open a print-ready copy.</p></div><button type="button" className="refresh-button" onClick={startNewQuotation}>New quotation</button></div>
+                        {quotationError && <div className="inventory-error" role="alert">{quotationError}</div>}
+                        {quotationMessage && <div className="inventory-success" role="status">{quotationMessage}</div>}
+                        <form className="document-form" onSubmit={handleCreateQuotation}>
+                          <div className="form-field">
+                            <label>Customer on file</label>
+                            <select value={quotationCustomerId} onChange={(event) => selectQuotationCustomer(event.target.value)}>
+                              <option value="">Enter customer details manually</option>
+                              {documentCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.full_name}{customer.phone ? ` · ${customer.phone}` : ''}</option>)}
+                            </select>
+                          </div>
+                          <div className="document-form-grid">
+                            <div className="form-field"><label>Customer name</label><input value={quotationForm.customer_name} onChange={(event) => setQuotationForm((current) => ({ ...current, customer_name: event.target.value }))} required /></div>
+                            <div className="form-field"><label>Phone</label><input value={quotationForm.customer_phone} onChange={(event) => setQuotationForm((current) => ({ ...current, customer_phone: event.target.value }))} /></div>
+                            <div className="form-field"><label>Email</label><input type="email" value={quotationForm.customer_email} onChange={(event) => setQuotationForm((current) => ({ ...current, customer_email: event.target.value }))} /></div>
+                            <div className="form-field"><label>Address</label><input value={quotationForm.customer_address} onChange={(event) => setQuotationForm((current) => ({ ...current, customer_address: event.target.value }))} /></div>
+                            <div className="form-field"><label>Valid until</label><input type="date" min={getLocalDateInputValue()} value={quotationForm.valid_until} onChange={(event) => setQuotationForm((current) => ({ ...current, valid_until: event.target.value }))} /></div>
+                          </div>
+                          <div className="document-lines-heading"><h3>Quotation items</h3><button type="button" className="refresh-button" onClick={() => setQuotationItems((current) => [...current, { product_id: '', description: '', quantity: '1', unit_price: '', discount: '0' }])}>+ Add line</button></div>
+                          {quotationItems.map((item, index) => (
+                            <div className="quotation-line-editor" key={index}>
+                              <div className="form-field"><label>Catalogue item</label><select value={item.product_id} onChange={(event) => selectQuotationProduct(index, event.target.value)}><option value="">Custom description</option>{documentProducts.map((product) => <option key={product.id} value={product.id}>{product.title}</option>)}</select></div>
+                              <div className="form-field"><label>Description</label><input value={item.description} onChange={(event) => updateQuotationItem(index, 'description', event.target.value)} required /></div>
+                              <div className="document-line-numbers">
+                                <div className="form-field"><label>Qty</label><input type="number" min="0.01" step="0.01" value={item.quantity} onChange={(event) => updateQuotationItem(index, 'quantity', event.target.value)} required /></div>
+                                <div className="form-field"><label>Unit price</label><input type="number" min="0" step="1" value={item.unit_price} onChange={(event) => updateQuotationItem(index, 'unit_price', event.target.value)} required /></div>
+                                <div className="form-field"><label>Discount</label><input type="number" min="0" step="1" value={item.discount} onChange={(event) => updateQuotationItem(index, 'discount', event.target.value)} /></div>
+                              </div>
+                              {quotationItems.length > 1 && <button type="button" className="document-remove-line" onClick={() => setQuotationItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove line</button>}
+                            </div>
+                          ))}
+                          <div className="document-form-grid">
+                            <div className="form-field"><label>Additional discount (UGX)</label><input type="number" min="0" value={quotationForm.discount} onChange={(event) => setQuotationForm((current) => ({ ...current, discount: event.target.value }))} /></div>
+                            <div className="form-field"><label>Tax (UGX)</label><input type="number" min="0" value={quotationForm.tax_amount} onChange={(event) => setQuotationForm((current) => ({ ...current, tax_amount: event.target.value }))} /></div>
+                          </div>
+                          <div className="form-field"><label>Terms and conditions</label><textarea rows="3" value={quotationForm.terms_and_conditions} onChange={(event) => setQuotationForm((current) => ({ ...current, terms_and_conditions: event.target.value }))} /></div>
+                          <div className="form-field"><label>Additional note for customer</label><textarea rows="2" value={quotationForm.notes} onChange={(event) => setQuotationForm((current) => ({ ...current, notes: event.target.value }))} /></div>
+                          <button type="submit" className="primary-action" disabled={quotationSaving}>{quotationSaving ? 'Saving quotation...' : 'Save quotation'}</button>
+                        </form>
+                        <div className="document-record-list">
+                          <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search quotation number or customer..." aria-label="Search quotations" /></div>
+                          <div className="document-lines-heading"><h3>Recent quotations</h3><span className="record-count">{documentQuotations.length} records</span></div>
+                          {documentQuotations.filter((quote) => !documentSearch.trim() || [quote.quotation_number, quote.customer_name, quote.customer_phone].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).slice(0, 30).map((quote) => (
+                            <button type="button" key={quote.id} className={`document-record-row ${selectedDocumentQuotation?.id === quote.id ? 'selected' : ''}`} onClick={() => openDocumentQuotation(quote)}>
+                              <span><strong>{quote.quotation_number}</strong><small>{quote.customer_name} · {quote.status}</small></span><b>{formatUGX(quote.total_amount)}</b>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {['Invoice', 'Receipt', 'Delivery Note'].includes(documentType) && canManagePayments && (
+                      <>
+                        <div className="panel-heading"><div><h2>{documentType}</h2><p>Select a saved sale to generate this document.</p></div><span className="record-count">{documentSales.length} sales</span></div>
+                        <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search sale number, customer or phone..." aria-label="Search sales for documents" /></div>
+                        <div className="document-record-list">
+                          {documentSales.filter((sale) => {
+                            const validForType = documentType === 'Receipt'
+                              ? Number(sale.amount_paid_ugx || 0) > 0
+                              : documentType === 'Delivery Note'
+                                ? sale.status === 'completed'
+                                : !['draft', 'cancelled'].includes(String(sale.status || '').toLowerCase())
+                            return validForType && [sale.sale_number, sale.customer_name, sale.customer_phone].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))
+                          }).map((sale) => (
+                            <button type="button" key={sale.id} className={`document-record-row ${selectedSale?.id === sale.id ? 'selected' : ''}`} onClick={() => openDocumentSale(sale, documentType)}>
+                              <span><strong>{sale.sale_number}</strong><small>{sale.customer_name || sale.customer_phone || 'Walk-in customer'} · {new Date(sale.created_at).toLocaleDateString()}</small></span>
+                              <b>{formatUGX(sale.total_ugx)}</b>
+                            </button>
+                          ))}
+                          {!documentSales.length && <div className="inventory-state">No sales are available for document generation.</div>}
+                        </div>
+                      </>
+                    )}
+
+                    {documentType === 'Credit Note' && canManagePayments && (
+                      <>
+                        <div className="panel-heading"><div><h2>Credit note</h2><p>Select a processed return to print its refund record.</p></div></div>
+                        <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search return number or reason..." /></div>
+                        <div className="document-record-list">
+                          {documentReturns.filter((item) => item.processed_at && [item.return_number, item.reason].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((item) => (
+                            <button type="button" key={item.id} className={`document-record-row ${selectedDocumentReturn?.id === item.id ? 'selected' : ''}`} onClick={() => openDocumentReturn(item)}>
+                              <span><strong>{item.return_number}</strong><small>{item.reason || 'Customer return'} · {item.status}</small></span><b>{formatUGX(item.refund_amount_ugx)}</b>
+                            </button>
+                          ))}
+                          {!documentReturns.some((item) => item.processed_at) && <div className="inventory-state">No processed returns are available.</div>}
+                        </div>
+                      </>
+                    )}
+
+                    {['Job Card', 'Service Report'].includes(documentType) && canManageRepairs && (
+                      <>
+                        <div className="panel-heading"><div><h2>{documentType}</h2><p>Select a Workshop case to print its service paperwork.</p></div><span className="record-count">{documentRepairs.length} cases</span></div>
+                        <div className="inventory-search"><span>⌕</span><input value={documentSearch} onChange={(event) => setDocumentSearch(event.target.value)} placeholder="Search repair number, serial or status..." /></div>
+                        <div className="document-record-list">
+                          {documentRepairs.filter((repair) => (documentType !== 'Service Report' || repair.status === 'completed') && [repair.repair_number, repair.inventory_units?.serial_number, repair.status].some((value) => String(value || '').toLowerCase().includes(documentSearch.trim().toLowerCase()))).map((repair) => (
+                            <button type="button" key={repair.id} className={`document-record-row ${selectedDocumentRepair?.id === repair.id ? 'selected' : ''}`} onClick={() => openDocumentRepair(repair, documentType)}>
+                              <span><strong>{repair.repair_number}</strong><small>{repair.inventory_units?.products?.title || 'Device'} · {repair.inventory_units?.serial_number || 'No serial'} · {String(repair.status).replaceAll('_', ' ')}</small></span><b>{repair.opened_at ? new Date(repair.opened_at).toLocaleDateString() : '—'}</b>
+                            </button>
+                          ))}
+                          {!documentRepairs.filter((repair) => documentType !== 'Service Report' || repair.status === 'completed').length && <div className="inventory-state">No Workshop records are available for this document type.</div>}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="documents-preview-panel">
+                    {selectedDocumentQuotation && documentType === 'Quotation' && (
+                      <div className="document-preview-shell">
+                        <div className="document-preview-actions no-print"><span>Quotation preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print quotation</button></div>
+                        <article className="document-print-area">
+                          <header className="document-print-header">
+                            <div><div className="document-brand-mark">S</div><h1>{documentShop?.legal_name || documentShop?.name || staff.shopName || 'STAGYON'}</h1><p>{[documentShop?.address, documentShop?.city, documentShop?.country].filter(Boolean).join(', ')}</p><p>{[documentShop?.phone, documentShop?.email].filter(Boolean).join(' · ')}</p></div>
+                            <div className="document-title-block"><span>SALES DOCUMENT</span><h2>QUOTATION</h2><strong>{selectedDocumentQuotation.quotation_number}</strong><small>{selectedDocumentQuotation.status || 'issued'}</small></div>
+                          </header>
+                          <div className="document-meta-grid"><div><span>Prepared for</span><strong>{selectedDocumentQuotation.customer_name}</strong><p>{selectedDocumentQuotation.customer_phone || ''}</p><p>{selectedDocumentQuotation.customer_email || ''}</p><p>{selectedDocumentQuotation.customer_address || ''}</p></div><div><span>Quotation date</span><strong>{selectedDocumentQuotation.quotation_date || '—'}</strong><span>Valid until</span><strong>{selectedDocumentQuotation.valid_until || 'Not specified'}</strong></div></div>
+                          <table className="document-print-table"><thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Discount</th><th>Total</th></tr></thead><tbody>{(selectedDocumentQuotation.items || []).map((item, index) => <tr key={item.id || index}><td>{item.description}</td><td>{item.quantity}</td><td>{formatUGX(item.unit_price)}</td><td>{formatUGX(item.discount)}</td><td>{formatUGX(item.line_total ?? (Number(item.quantity) * Number(item.unit_price) - Number(item.discount || 0)))}</td></tr>)}</tbody></table>
+                          <div className="document-totals"><div><span>Subtotal</span><strong>{formatUGX(selectedDocumentQuotation.subtotal)}</strong></div><div><span>Additional discount</span><strong>{formatUGX(selectedDocumentQuotation.discount)}</strong></div><div><span>Tax</span><strong>{formatUGX(selectedDocumentQuotation.tax_amount)}</strong></div><div className="grand-total"><span>Total quoted</span><strong>{formatUGX(selectedDocumentQuotation.total_amount)}</strong></div></div>
+                          {selectedDocumentQuotation.terms_and_conditions && <div className="document-terms"><h3>Terms and conditions</h3><p>{selectedDocumentQuotation.terms_and_conditions}</p></div>}
+                          {selectedDocumentQuotation.notes && <p className="document-notes">Notes: {selectedDocumentQuotation.notes}</p>}
+                          <footer className="document-signatures"><div>Prepared by: __________________________</div><div>Customer acceptance: __________________________</div></footer>
+                          <div className="document-footer">Thank you for considering {documentShop?.name || 'Stagyon'}.</div>
+                        </article>
+                      </div>
+                    )}
+
+                    {selectedSale && ['Invoice', 'Receipt', 'Delivery Note'].includes(documentType) && (
+                      <div className="document-preview-shell">
+                        <div className="document-preview-actions no-print"><span>{documentType} preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print {documentType.toLowerCase()}</button></div>
+                        {saleDetailsLoading ? <div className="inventory-state">Loading sale items and payment records...</div> : saleDetailsError ? <div className="inventory-error">{saleDetailsError}</div> : (
+                          <article className="document-print-area">
+                            <header className="document-print-header">
+                              <div><div className="document-brand-mark">S</div><h1>{documentShop?.legal_name || documentShop?.name || staff.shopName || 'STAGYON'}</h1><p>{[documentShop?.address, documentShop?.city, documentShop?.country].filter(Boolean).join(', ')}</p><p>{[documentShop?.phone, documentShop?.email].filter(Boolean).join(' · ')}</p></div>
+                              <div className="document-title-block"><span>SALES DOCUMENT</span><h2>{documentType.toUpperCase()}</h2><strong>{selectedSale.sale_number}</strong><small>{selectedSale.status}</small></div>
+                            </header>
+                            <div className="document-meta-grid"><div><span>Customer</span><strong>{selectedSale.customer_name || 'Walk-in customer'}</strong><p>{selectedSale.customer_phone || ''}</p></div><div><span>Document date</span><strong>{new Date(selectedSale.created_at).toLocaleString()}</strong><span>Completed</span><strong>{selectedSale.completed_at ? new Date(selectedSale.completed_at).toLocaleString() : 'Not completed'}</strong></div></div>
+                            {documentType === 'Receipt' ? (
+                              <>
+                                <div className="document-receipt-banner"><span>AMOUNT RECEIVED</span><strong>{formatUGX(selectedSale.amount_paid_ugx)}</strong><small>Against sale {selectedSale.sale_number}</small></div>
+                                <table className="document-print-table"><thead><tr><th>Payment method</th><th>Reference</th><th>Date received</th><th>Status</th><th>Amount</th></tr></thead><tbody>{salePayments.filter((payment) => payment.status === 'confirmed').map((payment) => <tr key={payment.id}><td>{String(payment.method || '').replaceAll('_', ' ')}</td><td>{payment.reference || payment.provider_transaction_id || '—'}</td><td>{payment.received_at ? new Date(payment.received_at).toLocaleString() : '—'}</td><td>Confirmed</td><td>{formatUGX(payment.amount_ugx)}</td></tr>)}</tbody></table>
+                                <div className="document-totals"><div><span>Sale total</span><strong>{formatUGX(selectedSale.total_ugx)}</strong></div><div><span>Confirmed payments</span><strong>{formatUGX(selectedSale.amount_paid_ugx)}</strong></div><div className="grand-total"><span>Balance remaining</span><strong>{formatUGX(Math.max(0, Number(selectedSale.total_ugx || 0) - Number(selectedSale.amount_paid_ugx || 0)))}</strong></div></div>
+                                <div className="document-footer">Keep this receipt as proof of payment.</div>
+                              </>
+                            ) : (
+                              <>
+                                <table className="document-print-table"><thead><tr><th>Description</th><th>Serial / SKU</th><th>Qty</th>{documentType !== 'Delivery Note' && <><th>Unit price</th><th>Line total</th></>}</tr></thead><tbody>{saleDetails.map((item) => <tr key={item.id}><td>{item.product_title_snapshot}</td><td>{item.serial_number_snapshot || item.sku_snapshot || '—'}</td><td>{item.quantity}</td>{documentType !== 'Delivery Note' && <><td>{formatUGX(item.unit_price_ugx)}</td><td>{formatUGX(item.line_total_ugx)}</td></>}</tr>)}</tbody></table>
+                                {documentType === 'Invoice' ? <div className="document-totals"><div><span>Subtotal</span><strong>{formatUGX(selectedSale.subtotal_ugx)}</strong></div><div><span>Discount</span><strong>{formatUGX(selectedSale.discount_ugx)}</strong></div><div><span>Tax</span><strong>{formatUGX(selectedSale.tax_ugx)}</strong></div><div><span>Paid</span><strong>{formatUGX(selectedSale.amount_paid_ugx)}</strong></div><div className="grand-total"><span>Invoice total / balance due</span><strong>{formatUGX(selectedSale.total_ugx)} / {formatUGX(Math.max(0, Number(selectedSale.total_ugx || 0) - Number(selectedSale.amount_paid_ugx || 0)))}</strong></div></div> : <div className="document-notes">Items listed above were issued to the customer. Please confirm receipt of the items and serial numbers.</div>}
+                                <footer className="document-signatures"><div>Issued by: __________________________</div><div>Received by: __________________________</div></footer>
+                              </>
+                            )}
+                          </article>
+                        )}
+                      </div>
+                    )}
+
+                    {selectedDocumentReturn && documentType === 'Credit Note' && (
+                      <div className="document-preview-shell">
+                        <div className="document-preview-actions no-print"><span>Credit note preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print credit note</button></div>
+                        <article className="document-print-area">
+                          <header className="document-print-header"><div><div className="document-brand-mark">S</div><h1>{documentShop?.legal_name || documentShop?.name || staff.shopName || 'STAGYON'}</h1><p>{[documentShop?.address, documentShop?.city, documentShop?.country].filter(Boolean).join(', ')}</p><p>{documentShop?.phone || ''}</p></div><div className="document-title-block"><span>SALES DOCUMENT</span><h2>CREDIT NOTE</h2><strong>{selectedDocumentReturn.return_number}</strong></div></header>
+                          <div className="document-meta-grid"><div><span>Reason</span><strong>{selectedDocumentReturn.reason || 'Customer return'}</strong></div><div><span>Processed</span><strong>{selectedDocumentReturn.processed_at ? new Date(selectedDocumentReturn.processed_at).toLocaleString() : '—'}</strong><span>Refund method</span><strong>{String(selectedDocumentReturn.refund_method || '—').replaceAll('_', ' ')}</strong></div></div>
+                          <table className="document-print-table"><thead><tr><th>Returned item</th><th>Serial number</th><th>Outcome</th><th>Refund</th></tr></thead><tbody>{(selectedDocumentReturn.return_items || []).map((item, index) => <tr key={index}><td>{item.inventory_units?.products?.title || 'Product'}</td><td>{item.inventory_units?.serial_number || '—'}</td><td>{String(item.outcome || '').replaceAll('_', ' ')}</td><td>{formatUGX(item.refund_amount_ugx)}</td></tr>)}</tbody></table>
+                          <div className="document-totals"><div className="grand-total"><span>Total credit / refund</span><strong>{formatUGX(selectedDocumentReturn.refund_amount_ugx)}</strong></div></div>
+                          <div className="document-footer">This credit note records the approved return and refund shown above.</div>
+                        </article>
+                      </div>
+                    )}
+
+                    {selectedDocumentRepair && ['Job Card', 'Service Report'].includes(documentType) && (
+                      <div className="document-preview-shell">
+                        <div className="document-preview-actions no-print"><span>{documentType} preview</span><button type="button" className="primary-action" onClick={printCurrentDocument}>Print {documentType.toLowerCase()}</button></div>
+                        <article className="document-print-area">
+                          <header className="document-print-header"><div><div className="document-brand-mark">S</div><h1>{documentShop?.legal_name || documentShop?.name || staff.shopName || 'STAGYON'}</h1><p>{[documentShop?.address, documentShop?.city, documentShop?.country].filter(Boolean).join(', ')}</p><p>{documentShop?.phone || ''}</p></div><div className="document-title-block"><span>WORKSHOP DOCUMENT</span><h2>{documentType.toUpperCase()}</h2><strong>{selectedDocumentRepair.repair_number}</strong><small>{String(selectedDocumentRepair.status || '').replaceAll('_', ' ')}</small></div></header>
+                          <div className="document-meta-grid"><div><span>Device</span><strong>{selectedDocumentRepair.inventory_units?.products?.title || 'Device'}</strong><p>Brand / model: {[selectedDocumentRepair.inventory_units?.products?.brand, selectedDocumentRepair.inventory_units?.products?.model].filter(Boolean).join(' ')}</p><p>Serial number: {selectedDocumentRepair.inventory_units?.serial_number || '—'}</p></div><div><span>Opened</span><strong>{selectedDocumentRepair.opened_at ? new Date(selectedDocumentRepair.opened_at).toLocaleString() : '—'}</strong><span>Assigned technician</span><strong>{selectedDocumentRepair.technician_user_id ? (repairTechnicians.find((person) => person.user_id === selectedDocumentRepair.technician_user_id)?.full_name || 'Assigned Technician') : 'Unassigned'}</strong></div></div>
+                          <div className="document-workshop-fields"><div><span>Customer name</span><b>________________________________________</b></div><div><span>Customer phone</span><b>________________________________________</b></div><div><span>Accessories received</span><b>________________________________________</b></div></div>
+                          <div className="document-workshop-section"><h3>Reported issue</h3><p>{selectedDocumentRepair.issue_description || 'Not recorded'}</p></div>
+                          {documentType === 'Service Report' && <><div className="document-workshop-section"><h3>Diagnosis</h3><p>{selectedDocumentRepair.diagnosis || 'Not recorded'}</p></div><div className="document-workshop-section"><h3>Work performed</h3><p>{selectedDocumentRepair.repair_work || 'Not recorded'}</p></div><div className="document-workshop-section"><h3>Final condition</h3><p>{selectedDocumentRepair.final_condition || 'Not recorded'}</p></div><div className="document-totals"><div className="grand-total"><span>Repair cost</span><strong>{formatUGX(selectedDocumentRepair.repair_cost_ugx)}</strong></div></div></>}
+                          <div className="document-workshop-section"><h3>Additional workshop notes</h3><p>________________________________________________________________________________</p></div>
+                          <footer className="document-signatures"><div>Customer signature: __________________________</div><div>Technician signature: __________________________</div></footer>
+                          <div className="document-footer">{documentType === 'Job Card' ? 'Keep this job card for collection and service tracking.' : 'Device service report generated from the Workshop record.'}</div>
+                        </article>
+                      </div>
+                    )}
+
+                    {!selectedDocumentQuotation && !selectedSale && !selectedDocumentRepair && !selectedDocumentReturn && (
+                      <div className="document-empty-state no-print"><div className="document-empty-icon">▤</div><h3>Choose a record to preview</h3><p>Select a saved record on the left. You can print the document or save it as a PDF from the print dialog.</p></div>
+                    )}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {activeTab === 'Settings' && (
+              <section className="panel-card settings-page">
+                <div className="panel-heading"><div><h2>Shop and account settings</h2><p>Current workspace details and access information.</p></div></div>
+                <div className="settings-grid">
+                  <div><span>Active shop</span><strong>{staff.shopName || 'Stagyon'}</strong></div>
+                  <div><span>Signed-in account</span><strong>{staff.email}</strong></div>
+                  <div><span>Access role</span><strong>{String(staff.role || '').replaceAll('_', ' ')}</strong></div>
+                  <div><span>Database connection</span><strong>Connected</strong></div>
+                </div>
+                <div className="settings-help">
+                  <h3>Access and security</h3>
+                  <p>Your available pages and actions follow your assigned shop role. An Owner or Manager handles employee access and shop-wide operational settings.</p>
+                  <p>For account security, use a unique password and sign out on shared devices.</p>
+                </div>
+              </section>
+            )}
+
+            {activeTab === 'Audit Activity' && (
+              <section className="panel-card audit-page">
+                <div className="panel-heading"><div><h2>Audit activity</h2><p>Recent changes to important shop records, with the user and time recorded.</p></div><button type="button" className="refresh-button" onClick={() => setAuditRefresh((value) => value + 1)} disabled={auditLoading}>{auditLoading ? 'Loading...' : 'Refresh activity'}</button></div>
+                {auditError && <div className="inventory-error" role="alert">{auditError}</div>}
+                {auditLoading ? <div className="inventory-state">Loading audit activity...</div> : auditRows.length ? (
+                  <div className="table-scroll">
+                    <table className="inventory-table">
+                      <thead><tr><th>Action</th><th>Record</th><th>Changed by</th><th>Details</th><th>Date</th></tr></thead>
+                      <tbody>{auditRows.map((item) => (
+                        <tr key={item.id}>
+                          <td>{String(item.action || '').replaceAll('_', ' ')}</td>
+                          <td>{String(item.entity_type || 'Record').replaceAll('_', ' ')}</td>
+                          <td>{item.actor_name || 'Team member'}</td>
+                          <td className="audit-detail-cell">{item.details ? JSON.stringify(item.details) : 'No extra details'}</td>
+                          <td>{item.created_at ? new Date(item.created_at).toLocaleString() : '—'}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                ) : <div className="inventory-state">No audit activity is available for this period.</div>}
               </section>
             )}
 
