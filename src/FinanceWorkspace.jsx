@@ -446,20 +446,25 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     finally { setBusy(false) }
   }
 
-  const balanceAt = (account,date) => {
+  const statementBalances = data.accounts.map((account) => {
     const rows = data.lines.filter((line) => {
       const entry = entryMap.get(line.journal_entry_id)
-      return line.account_id === account.id && entry?.status === 'posted' && entry.entry_date <= date
+      return line.account_id === account.id && entry?.status === 'posted' && entry.entry_date <= statementEnd
     })
-    const debit = rows.reduce((sum,line) => sum + Number(line.debit_ugx || 0),0)
-    const credit = rows.reduce((sum,line) => sum + Number(line.credit_ugx || 0),0)
-    return account.normal_balance === 'debit' ? debit - credit : credit - debit
-  }
-  const statementBalances = accountBalances.map((account) => ({ ...account,balance:balanceAt(account,statementEnd) }))
+    const debits = rows.reduce((sum,line) => sum + Number(line.debit_ugx || 0),0)
+    const credits = rows.reduce((sum,line) => sum + Number(line.credit_ugx || 0),0)
+    return { ...account,debits,credits,balance:account.normal_balance === 'debit' ? debits - credits : credits - debits }
+  })
   const statementTotal = (test) => statementBalances.filter(test).reduce((sum,account) => sum + account.balance,0)
   const statementAssets = statementTotal((account) => account.account_type === 'asset')
   const statementLiabilities = statementTotal((account) => account.account_type === 'liability')
-  const statementEquity = statementTotal((account) => account.account_type === 'equity')
+  const statementEquityAccounts = statementTotal((account) => account.account_type === 'equity')
+  const cumulativeRevenue = statementTotal((account) => account.account_type === 'revenue')
+  const cumulativeExpenses = statementTotal((account) => account.account_type === 'expense')
+  const accumulatedProfit = cumulativeRevenue - cumulativeExpenses
+  const statementEquity = statementEquityAccounts + accumulatedProfit
+  const equityStatementLines = statementBalances.filter((account) => account.account_type === 'equity')
+    .concat([{ id:'accumulated-profit',code:'',name:'Accumulated profit / (loss)',balance:accumulatedProfit }])
   const currentAssets = statementTotal((account) => account.account_type === 'asset' && account.is_current)
   const currentLiabilities = statementTotal((account) => account.account_type === 'liability' && account.is_current)
   const profitRows = data.lines.filter((line) => {
@@ -572,7 +577,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         <div className="fw-form-actions"><button className="fw-button fw-button-secondary" disabled={busy} onClick={() => saveRecord(false)}>Save draft</button><button className="fw-button fw-button-primary" disabled={busy} onClick={() => saveRecord(true)}>Save and submit</button></div>
       </section>}
       <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Journal register</h3><p>{data.entries.length} records · Posted entries feed financial statements.</p></div></div>
-        <EntryTable entries={data.entries} linesByEntry={linesByEntry} accountName={accountName} onEdit={editDraft} onSubmit={submitDraft} onReview={reviewEntry} onCorrect={startCorrection} canApprove={canApprove} busy={busy}/>
+        <EntryTable entries={data.entries} linesByEntry={linesByEntry} accountName={accountName} onEdit={editDraft} onSubmit={submitDraft} onReview={reviewEntry} onCorrect={startCorrection} onWithdraw={withdrawEntry} currentUserId={currentUserId} canApprove={canApprove} busy={busy}/>
       </section>
       <section className="fw-panel"><h3>Supporting documents</h3>
         {data.documents.length ? data.documents.map((doc) => <div className="fw-list-row" key={doc.id}><div><strong>{doc.file_name}</strong><small>{dateLabel(doc.created_at)} · {doc.mime_type}</small></div><button className="fw-button fw-button-secondary" onClick={() => downloadDocument(doc)}>Open file</button></div>) : <div className="fw-empty">No financial documents have been uploaded.</div>}
@@ -645,7 +650,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
         <div className="fw-panel-heading"><div><h3>Balance Sheet</h3><p>Financial position as at {dateLabel(statementEnd)}.</p></div><Status value="posted"/></div>
         <StatementGroup title="Assets" accounts={statementBalances.filter((a) => a.account_type === 'asset')} total={statementAssets}/>
         <StatementGroup title="Liabilities" accounts={statementBalances.filter((a) => a.account_type === 'liability')} total={statementLiabilities}/>
-        <StatementGroup title="Owner's equity" accounts={statementBalances.filter((a) => a.account_type === 'equity')} total={statementEquity}/>
+        <StatementGroup title="Owner's equity" accounts={equityStatementLines} total={statementEquity}/>
         <div className="fw-statement-total"><span>Total liabilities and equity</span><strong>{money(statementLiabilities + statementEquity)}</strong></div>
         <div className="fw-statement-total"><span>Balance check (Assets less Liabilities and Equity)</span><strong className={Math.abs(statementAssets - statementLiabilities - statementEquity) < 1 ? 'fw-green' : 'fw-red'}>{money(statementAssets - statementLiabilities - statementEquity)}</strong></div>
       </section>}
@@ -658,7 +663,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       </section>}
       {statementMode === 'Cash Flow' && <section className="fw-panel"><h3>Cash movement report</h3>
         <p className="fw-muted">This view summarizes cash and bank account movements currently posted in the selected period. Full operating, investing and financing classifications will follow as source modules connect to the ledger.</p>
-        <StatementGroup title="Cash and cash equivalents" accounts={accountBalances.filter((a) => a.is_cash_account)} total={totals.cash}/>
+        <StatementGroup title="Cash and cash equivalents" accounts={statementBalances.filter((a) => a.is_cash_account)} total={statementTotal((a) => a.is_cash_account)}/>
         <div className="fw-list-row"><span>Cash opening balance is not reconstructed until the opening position is approved.</span></div>
       </section>}
       {statementMode === 'Trial Balance' && <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Trial Balance</h3><p>Posted account movements up to {dateLabel(statementEnd)}.</p></div></div>
