@@ -478,6 +478,31 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
   const statementRevenue = data.accounts.filter((a) => a.account_type === 'revenue').reduce((s,a) => s + (profitByAccount.get(a.id) || 0),0)
   const statementExpenses = data.accounts.filter((a) => a.account_type === 'expense').reduce((s,a) => s + (profitByAccount.get(a.id) || 0),0)
   const statementProfit = statementRevenue - statementExpenses
+  const statementCostOfSales = data.accounts.filter((a) => a.account_subtype === 'cost_of_goods_sold').reduce((sum,a) => sum + (profitByAccount.get(a.id) || 0),0)
+  const statementGrossProfit = statementRevenue - statementCostOfSales
+  const statementOperatingExpenses = statementExpenses - statementCostOfSales
+  const cashAccountIds = new Set(data.accounts.filter((a) => a.is_cash_account).map((a) => a.id))
+  const openingCash = data.lines.filter((line) => {
+    const entry = entryMap.get(line.journal_entry_id)
+    return cashAccountIds.has(line.account_id) && entry?.status === 'posted' && entry.entry_date < statementStart
+  }).reduce((sum,line) => sum + Number(line.debit_ugx || 0) - Number(line.credit_ugx || 0),0)
+  const periodCashRows = data.lines.filter((line) => {
+    const entry = entryMap.get(line.journal_entry_id)
+    return cashAccountIds.has(line.account_id) && entry?.status === 'posted' && entry.entry_date >= statementStart && entry.entry_date <= statementEnd
+  })
+  const netCashMovement = periodCashRows.reduce((sum,line) => sum + Number(line.debit_ugx || 0) - Number(line.credit_ugx || 0),0)
+  const closingCash = openingCash + netCashMovement
+  const cashMovementByType = { operating:0, investing:0, financing:0 }
+  new Set(periodCashRows.map((line) => line.journal_entry_id)).forEach((entryId) => {
+    const entryLines = data.lines.filter((line) => line.journal_entry_id === entryId)
+    const cashDelta = entryLines.filter((line) => cashAccountIds.has(line.account_id))
+      .reduce((sum,line) => sum + Number(line.debit_ugx || 0) - Number(line.credit_ugx || 0),0)
+    const counterparts = entryLines.filter((line) => !cashAccountIds.has(line.account_id))
+      .map((line) => data.accounts.find((account) => account.id === line.account_id)).filter(Boolean)
+    if (counterparts.some((account) => account.account_type === 'equity' || account.account_subtype === 'loans')) cashMovementByType.financing += cashDelta
+    else if (counterparts.some((account) => account.account_type === 'asset' && !account.is_current)) cashMovementByType.investing += cashDelta
+    else cashMovementByType.operating += cashDelta
+  })
 
   function downloadDocument(document) {
     supabase.storage.from('finance-documents').createSignedUrl(document.object_path,60)
@@ -653,14 +678,25 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
       {statementMode === 'Profit & Loss' && <section className="fw-panel">
         <div className="fw-panel-heading"><div><h3>Profit and Loss Statement</h3><p>{dateLabel(statementStart)} to {dateLabel(statementEnd)}.</p></div></div>
         <StatementGroup title="Revenue" accounts={data.accounts.filter((a) => a.account_type === 'revenue').map((a) => ({...a,balance:profitByAccount.get(a.id) || 0}))} total={statementRevenue}/>
-        <StatementGroup title="Operating costs and expenses" accounts={data.accounts.filter((a) => a.account_type === 'expense').map((a) => ({...a,balance:profitByAccount.get(a.id) || 0}))} total={statementExpenses}/>
+        <StatementGroup title="Cost of goods sold" accounts={data.accounts.filter((a) => a.account_subtype === 'cost_of_goods_sold').map((a) => ({...a,balance:profitByAccount.get(a.id) || 0}))} total={statementCostOfSales}/>
+        <div className="fw-statement-total"><span>Gross profit</span><strong className={statementGrossProfit >= 0 ? 'fw-green' : 'fw-red'}>{money(statementGrossProfit)}</strong></div>
+        <StatementGroup title="Operating expenses" accounts={data.accounts.filter((a) => a.account_type === 'expense' && a.account_subtype !== 'cost_of_goods_sold').map((a) => ({...a,balance:profitByAccount.get(a.id) || 0}))} total={statementOperatingExpenses}/>
         <div className="fw-statement-total fw-statement-profit"><span>Net profit / (loss)</span><strong className={statementProfit >= 0 ? 'fw-green' : 'fw-red'}>{money(statementProfit)}</strong></div>
         <div className="fw-statement-total"><span>Net profit margin</span><strong>{statementRevenue > 0 ? (statementProfit / statementRevenue * 100).toFixed(2) + '%' : '0.00%'}</strong></div>
       </section>}
-      {statementMode === 'Cash Flow' && <section className="fw-panel"><h3>Cash movement report</h3>
-        <p className="fw-muted">This view summarizes cash and bank account movements currently posted in the selected period. Full operating, investing and financing classifications will follow as source modules connect to the ledger.</p>
-        <StatementGroup title="Cash and cash equivalents" accounts={statementBalances.filter((a) => a.is_cash_account)} total={statementTotal((a) => a.is_cash_account)}/>
-        <div className="fw-list-row"><span>Cash opening balance is not reconstructed until the opening position is approved.</span></div>
+      {statementMode === 'Cash Flow' && <section className="fw-panel"><h3>Cash Flow Statement</h3>
+        <p className="fw-muted">{dateLabel(statementStart)} to {dateLabel(statementEnd)}. The categories use the counterpart account on each journal entry. Transfers between cash accounts cancel within net cash movement.</p>
+        <div className="fw-metrics fw-metrics-three">
+          <Metric label="Opening cash" value={openingCash} tone="blue"/>
+          <Metric label="Net cash movement" value={netCashMovement} tone={netCashMovement >= 0 ? 'green' : 'red'}/>
+          <Metric label="Closing cash" value={closingCash} tone={closingCash >= 0 ? 'green' : 'red'}/>
+        </div>
+        <div className="fw-statement-group">
+          <div className="fw-statement-line"><span>Net cash from operating activities</span><strong>{money(cashMovementByType.operating)}</strong></div>
+          <div className="fw-statement-line"><span>Net cash from investing activities</span><strong>{money(cashMovementByType.investing)}</strong></div>
+          <div className="fw-statement-line"><span>Net cash from financing activities</span><strong>{money(cashMovementByType.financing)}</strong></div>
+          <div className="fw-statement-total"><span>Net change in cash</span><strong>{money(cashMovementByType.operating + cashMovementByType.investing + cashMovementByType.financing)}</strong></div>
+        </div>
       </section>}
       {statementMode === 'Trial Balance' && <section className="fw-panel"><div className="fw-panel-heading"><div><h3>Trial Balance</h3><p>Posted account movements up to {dateLabel(statementEnd)}.</p></div></div>
         <div className="fw-table-wrap"><table className="fw-table"><thead><tr><th>Code</th><th>Account</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
