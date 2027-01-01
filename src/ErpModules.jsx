@@ -10,7 +10,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-const documentRef = (prefix) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`
+const documentRef = () => 'AUTO' // The database replaces this placeholder with the official reference.
 const amount = (value) => Number(value || 0)
 const messageOf = (error) => error?.message || 'The action could not be completed.'
 
@@ -523,7 +523,7 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
       const result = await supabase.rpc('record_supplier_payment', {
         p_shop_id: shopId,
         p_supplier_invoice_id: invoice.id,
-        p_payment_number: documentRef('SUPPAY'),
+        p_payment_number: documentRef(),
         p_amount: paymentAmount,
         p_payment_method: supplierPayForm.payment_method,
         p_reference_number: supplierPayForm.reference_number.trim() || null,
@@ -545,7 +545,7 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
     await perform('expense-save', async () => {
       const result = await supabase.from('business_expenses').insert({
         shop_id: shopId,
-        expense_number: documentRef('EXP'),
+        expense_number: documentRef(),
         category: expenseForm.category,
         description: expenseForm.description.trim(),
         amount: expenseAmount,
@@ -610,7 +610,7 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
       const result = await supabase.from('payroll_records').insert({
         shop_id: shopId,
         employee_user_id: payrollForm.employee_user_id,
-        payroll_number: documentRef('PAYROLL'),
+        payroll_number: documentRef(),
         pay_period_start: payrollForm.pay_period_start,
         pay_period_end: payrollForm.pay_period_end,
         basic_salary: basic,
@@ -658,7 +658,7 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
       const result = await supabase.rpc('record_payroll_payment', {
         p_shop_id: shopId,
         p_payroll_record_id: record.id,
-        p_payment_number: documentRef('PAY'),
+        p_payment_number: documentRef(),
         p_amount: paymentAmount,
         p_payment_method: payrollPayForm.payment_method,
         p_reference_number: payrollPayForm.reference_number.trim() || null,
@@ -741,6 +741,7 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
               <div className="erp-workspace">
                 <form className="panel-card erp-form-panel" onSubmit={savePurchaseOrder}>
                   <div className="panel-heading"><div><h2>Create purchase order</h2><p>Save a draft, then mark the order as sent when shared with the supplier.</p></div></div>
+                  <p className="erp-form-hint">The supplier's own invoice number is kept for reference. Stagyon assigns a separate internal reference automatically.</p>
                   <div className="erp-form-grid">
                     <ModuleSelect label="Supplier" value={orderForm.supplier_id} onChange={(value) => setOrderForm((f) => ({ ...f, supplier_id: value }))} options={suppliers.map((s) => ({ value: s.id, label: s.company_name }))} required />
                     <ModuleField label="Expected delivery" value={orderForm.expected_delivery_date} onChange={(value) => setOrderForm((f) => ({ ...f, expected_delivery_date: value }))} type="date" />
@@ -846,7 +847,7 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
                   <div className="panel-heading"><div><h2>Record supplier invoice</h2><p>Attach an invoice to its purchase order or goods receipt where available.</p></div></div>
                   <div className="erp-form-grid">
                     <ModuleSelect label="Supplier" value={invoiceForm.supplier_id} onChange={(value) => setInvoiceForm((f) => ({ ...f, supplier_id: value, purchase_order_id: '', goods_received_id: '' }))} options={suppliers.map((supplier) => ({ value: supplier.id, label: supplier.company_name }))} required />
-                    <ModuleField label="Supplier invoice number" value={invoiceForm.invoice_number} onChange={(value) => setInvoiceForm((f) => ({ ...f, invoice_number: value }))} required />
+                    <ModuleField label="Supplier's original invoice number" value={invoiceForm.invoice_number} onChange={(value) => setInvoiceForm((f) => ({ ...f, invoice_number: value }))} required />
                     <ModuleSelect label="Related purchase order (optional)" value={invoiceForm.purchase_order_id} onChange={(value) => setInvoiceForm((f) => ({ ...f, purchase_order_id: value, goods_received_id: '' }))} options={linkedOrderOptions} />
                     <ModuleSelect label="Goods received note (optional)" value={invoiceForm.goods_received_id} onChange={(value) => setInvoiceForm((f) => ({ ...f, goods_received_id: value }))} options={goodsReceiptOptions} />
                     <ModuleField label="Invoice date" value={invoiceForm.invoice_date} onChange={(value) => setInvoiceForm((f) => ({ ...f, invoice_date: value }))} type="date" required />
@@ -863,9 +864,9 @@ export default function ErpModules({ activeTab, staff, onInventoryChanged }) {
                   <div className="panel-heading"><div><h2>Supplier invoices</h2><p>Track paid, unpaid and part-paid supplier balances.</p></div></div>
                   <div className="inventory-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search invoice or supplier..." /></div>
                   <div className="erp-record-list">
-                    {supplierInvoices.filter((invoice) => [invoice.invoice_number, getSupplierName(invoice.supplier_id)].some((value) => String(value || '').toLowerCase().includes(search.trim().toLowerCase()))).map((invoice) => (
+                    {supplierInvoices.filter((invoice) => [invoice.record_number, invoice.invoice_number, getSupplierName(invoice.supplier_id)].some((value) => String(value || '').toLowerCase().includes(search.trim().toLowerCase()))).map((invoice) => (
                       <article className="erp-record-card" key={invoice.id}>
-                        <div className="erp-record-heading"><div><strong>{invoice.invoice_number}</strong><small>{getSupplierName(invoice.supplier_id)} · {invoice.invoice_date}</small></div><StateLabel value={invoice.status} /></div>
+                        <div className="erp-record-heading"><div><strong>{invoice.record_number || invoice.invoice_number}</strong><small>Supplier invoice {invoice.invoice_number} · {getSupplierName(invoice.supplier_id)} · {invoice.invoice_date}</small></div><StateLabel value={invoice.status} /></div>
                         <div className="erp-financial-row"><span>Invoice {formatUGX(invoice.total_amount)}</span><span>Paid {formatUGX(invoice.amount_paid)}</span><strong>Due {formatUGX(Math.max(0, Number(invoice.total_amount) - Number(invoice.amount_paid)))}</strong></div>
                         {invoice.due_date && <p>Due date: {invoice.due_date}</p>}
                         {Number(invoice.total_amount) > Number(invoice.amount_paid) && invoice.status !== 'cancelled' && (
