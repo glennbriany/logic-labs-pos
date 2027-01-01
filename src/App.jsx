@@ -36,6 +36,7 @@ export default function App() {
   const [returnSerialSearch, setReturnSerialSearch] = useState('')
   const [returnUnit, setReturnUnit] = useState(null)
   const [returnSale, setReturnSale] = useState(null)
+  const [returnMaxRefund, setReturnMaxRefund] = useState(0)
   const [returnOutcome, setReturnOutcome] = useState('return_to_stock')
   const [returnRefundMethod, setReturnRefundMethod] = useState('cash')
   const [returnRefundAmount, setReturnRefundAmount] = useState('')
@@ -54,6 +55,8 @@ export default function App() {
   const [repairError, setRepairError] = useState('')
   const [repairMessage, setRepairMessage] = useState('')
   const [repairRows, setRepairRows] = useState([])
+  const [repairTechnicians, setRepairTechnicians] = useState([])
+  const [repairTechnicianId, setRepairTechnicianId] = useState('')
   const [selectedRepair, setSelectedRepair] = useState(null)
   const [repairStatus, setRepairStatus] = useState('diagnosing')
   const [repairDiagnosis, setRepairDiagnosis] = useState('')
@@ -71,9 +74,14 @@ export default function App() {
   )
   const [recoveryReady, setRecoveryReady] = useState(false)
   const [activeTab, setActiveTab] = useState('Overview')
+  const [navSearch, setNavSearch] = useState('')
+  const [auditRows, setAuditRows] = useState([])
+  const [auditLoading, setAuditLoading] = useState(false)
+  const [auditError, setAuditError] = useState('')
+  const [auditRefresh, setAuditRefresh] = useState(0)
 
   const role = staff?.role || ''
-  const isOwnerOrManager = ['owner', 'manager', 'shop_admin'].includes(role)
+  const isOwnerOrManager = ['owner', 'manager'].includes(role)
   const isTechnician = role === 'technician'
   const isAccountant = role === 'accountant'
   const canProcessReturns = isOwnerOrManager
@@ -228,6 +236,7 @@ export default function App() {
   const [paymentReversalReason, setPaymentReversalReason] = useState('')
   const [dashboardSales, setDashboardSales] = useState([])
   const [dashboardRepairs, setDashboardRepairs] = useState([])
+  const [dashboardSummary, setDashboardSummary] = useState(null)
   const [dashboardLoading, setDashboardLoading] = useState(false)
   const [dashboardError, setDashboardError] = useState('')
 
@@ -479,7 +488,7 @@ export default function App() {
     }
     const { data: sale, error: saleError } = await supabase
       .from('sales')
-      .select('id, sale_number, total_ugx, customer_name, customer_phone, completed_at, status')
+      .select('id, sale_number, total_ugx, amount_paid_ugx, customer_name, customer_phone, completed_at, status')
       .eq('id', movements[0].sale_id)
       .maybeSingle()
     if (saleError || !sale) {
@@ -487,9 +496,38 @@ export default function App() {
       setReturnSale(null)
       return
     }
+    const { data: saleLine, error: saleLineError } = await supabase
+      .from('sale_items')
+      .select('line_total_ugx, unit_price_ugx, quantity')
+      .eq('sale_id', sale.id)
+      .eq('inventory_unit_id', unit.id)
+      .maybeSingle()
+    if (saleLineError || !saleLine) {
+      setReturnError(saleLineError?.message || 'The original sale line for this laptop was not found.')
+      setReturnSale(null)
+      return
+    }
+    const { data: priorReturnItems, error: priorReturnsError } = await supabase
+      .from('return_items')
+      .select('inventory_unit_id, refund_amount_ugx, returns!inner(sale_id)')
+      .eq('returns.sale_id', sale.id)
+    if (priorReturnsError) {
+      setReturnError(priorReturnsError.message || 'Could not verify previous refunds for this sale.')
+      setReturnSale(null)
+      return
+    }
+    const returnedForUnit = (priorReturnItems || [])
+      .filter((item) => item.inventory_unit_id === unit.id)
+      .reduce((sum, item) => sum + Number(item.refund_amount_ugx || 0), 0)
+    const returnedForSale = (priorReturnItems || [])
+      .reduce((sum, item) => sum + Number(item.refund_amount_ugx || 0), 0)
+    const remainingLineValue = Math.max(0, Number(saleLine.line_total_ugx || 0) - returnedForUnit)
+    const remainingPaidValue = Math.max(0, Number(sale.amount_paid_ugx || 0) - returnedForSale)
+    const maximumRefund = Math.min(remainingLineValue, remainingPaidValue)
     setReturnSale(sale)
-    setReturnRefundAmount(String(sale.total_ugx || 0))
-    setReturnMessage('Laptop and original sale found. Review the details, then process the return.')
+    setReturnMaxRefund(maximumRefund)
+    setReturnRefundAmount(String(maximumRefund))
+    setReturnMessage('Laptop and original sale found. The refund limit reflects this laptop’s sale value and payments already refunded.')
   }
 
   async function handleProcessReturn(event) {
@@ -505,6 +543,10 @@ export default function App() {
     const amount = Number(returnRefundAmount || 0)
     if (!Number.isFinite(amount) || amount < 0) {
       setReturnError('Enter a valid refund amount.')
+      return
+    }
+    if (amount > returnMaxRefund) {
+      setReturnError(`The maximum refundable amount for this laptop is UGX ${returnMaxRefund.toLocaleString()}.`)
       return
     }
     setReturnLoading(true)
@@ -528,6 +570,7 @@ export default function App() {
     setReturnMessage(`Return processed successfully. Reference: ${data?.return_number || 'recorded'}.`)
     setReturnUnit(null)
     setReturnSale(null)
+    setReturnMaxRefund(0)
     setReturnReason('')
     setReturnNotes('')
     setReturnSerialSearch('')
@@ -548,7 +591,7 @@ export default function App() {
     if (!staff?.shopId) return
     const { data, error } = await supabase
       .from('repairs')
-      .select('id, repair_number, status, issue_description, diagnosis, repair_work, repair_cost_ugx, final_condition, opened_at, completed_at, inventory_unit_id, inventory_units(serial_number, products(title, brand, model))')
+      .select('id, repair_number, status, issue_description, diagnosis, repair_work, repair_cost_ugx, final_condition, opened_at, completed_at, inventory_unit_id, technician_user_id, inventory_status_before_repair, inventory_units(serial_number, products(title, brand, model))')
       .eq('shop_id', staff.shopId)
       .order('created_at', { ascending: false })
       .limit(100)
@@ -560,8 +603,11 @@ export default function App() {
     setRepairMessage('')
     const unit = await findSerializedUnit(repairSerialSearch, setRepairUnit, setRepairError)
     if (!unit) return
-    if (unit.status === 'under_repair') {
-      setRepairError('This laptop is already under repair. Select the existing repair below to update it.')
+    if (!['in_stock', 'returned'].includes(unit.status)) {
+      setRepairUnit(null)
+      setRepairError(unit.status === 'under_repair'
+        ? 'This laptop is already under repair. Select the existing repair below to update it.'
+        : 'Only laptops marked in stock or returned can be sent to the Workshop.')
       return
     }
     setRepairMessage('Laptop found. Describe the issue and open a repair case.')
@@ -583,7 +629,7 @@ export default function App() {
       p_shop_id: staff.shopId,
       p_inventory_unit_id: repairUnit.id,
       p_issue_description: repairIssue.trim(),
-      p_technician_user_id: staff.role === 'technician' ? staff.userId : null,
+      p_technician_user_id: isTechnician ? staff.userId : (repairTechnicianId || null),
       p_notes: repairNotes.trim() || null,
     })
     setRepairLoading(false)
@@ -621,7 +667,54 @@ export default function App() {
     loadRepairs()
   }
 
-  async function handleCompleteRepair(event) {
+  async function handleCompleteRepair(event) {  async function handleAssignRepairTechnician() {
+    if (!selectedRepair || !repairTechnicianId) {
+      setRepairError('Select an active Technician before assigning this repair.')
+      return
+    }
+    setRepairLoading(true)
+    setRepairError('')
+    const { error } = await supabase.rpc('assign_repair_technician', {
+      p_shop_id: staff.shopId,
+      p_repair_id: selectedRepair.id,
+      p_technician_user_id: repairTechnicianId,
+    })
+    setRepairLoading(false)
+    if (error) {
+      setRepairError(error.message)
+      return
+    }
+    setRepairMessage('Technician assigned successfully.')
+    setSelectedRepair(null)
+    loadRepairs()
+  }
+
+  async function handleCancelRepair() {
+    if (!selectedRepair || !isOwnerOrManager) return
+    const reason = window.prompt('Enter the reason for cancelling this repair:')
+    if (reason === null) return
+    if (reason.trim().length < 3) {
+      setRepairError('Enter a cancellation reason with at least 3 characters.')
+      return
+    }
+    setRepairLoading(true)
+    setRepairError('')
+    const { error } = await supabase.rpc('cancel_repair', {
+      p_shop_id: staff.shopId,
+      p_repair_id: selectedRepair.id,
+      p_reason: reason.trim(),
+    })
+    setRepairLoading(false)
+    if (error) {
+      setRepairError(error.message)
+      return
+    }
+    setRepairMessage('Repair cancelled. The previous laptop status has been restored.')
+    setSelectedRepair(null)
+    loadRepairs()
+  }
+
+
     event.preventDefault()
     if (!selectedRepair) return
     if (!repairWork.trim()) {
@@ -672,11 +765,52 @@ export default function App() {
     setLaptopHistory(data)
   }
 
+  async function loadAuditActivity() {
+    if (!staff?.shopId) return
+    setAuditLoading(true)
+    setAuditError('')
+    const { data, error } = await supabase.rpc('get_audit_activity', {
+      p_shop_id: staff.shopId,
+      p_limit: 100,
+      p_before: null,
+    })
+    setAuditLoading(false)
+    if (error) {
+      setAuditError(error.message || 'Could not load audit activity.')
+      return
+    }
+    setAuditRows(Array.isArray(data) ? data : [])
+  }
+
+  useEffect(() => {
+    if (activeTab === 'Audit Activity' && staff?.shopId) loadAuditActivity()
+  }, [staff?.shopId, activeTab, auditRefresh])
+
+  async function loadRepairTechnicians() {
+    if (!staff?.shopId || !isOwnerOrManager) {
+      setRepairTechnicians([])
+      return
+    }
+    const { data, error } = await supabase.rpc('get_shop_employees', {
+      target_shop_id: staff.shopId,
+    })
+    if (error) {
+      setRepairError(error.message || 'Could not load active Technicians.')
+      return
+    }
+    setRepairTechnicians((data || []).filter((member) =>
+      member.role === 'technician' && member.is_active !== false
+    ))
+  }
+
   useEffect(() => {
     if (!staff?.shopId) return
-    if (activeTab === 'Repairs') loadRepairs()
+    if (activeTab === 'Repairs') {
+      loadRepairs()
+      if (isOwnerOrManager) loadRepairTechnicians()
+    }
     if (activeTab === 'Returns') loadReturns()
-  }, [staff?.shopId, activeTab])
+  }, [staff?.shopId, activeTab, role])
 
   async function handleSignOut() {
     await supabase.auth.signOut()
@@ -803,34 +937,52 @@ export default function App() {
     if (!staff?.shopId || activeTab !== 'Overview') return
 
     let cancelled = false
-    const financialRoles = ['owner', 'shop_admin', 'manager', 'accountant']
-    const isFinancialUser = financialRoles.includes(staff.role)
+    const financialRoles = ['owner', 'manager', 'accountant']
+    const workshopRoles = ['owner', 'manager', 'technician']
+    const dateParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Kampala',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date()).map((part) => [part.type, part.value]))
+    const today = `${dateParts.year}-${dateParts.month}-${dateParts.day}`
+    const monthStart = `${dateParts.year}-${dateParts.month}-01`
 
     async function loadDashboard() {
       setDashboardLoading(true)
       setDashboardError('')
 
       try {
-        if (isFinancialUser) {
-          const { data, error } = await supabase
-            .from('sales')
-            .select('id, sale_number, status, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name')
-            .eq('shop_id', staff.shopId)
-            .order('created_at', { ascending: false })
-            .limit(500)
+        const requests = [
+          supabase.rpc('get_dashboard_summary', {
+            p_shop_id: staff.shopId,
+            p_from: monthStart,
+            p_to: today,
+          }),
+          financialRoles.includes(staff.role)
+            ? supabase.from('sales')
+                .select('id, sale_number, status, total_ugx, amount_paid_ugx, created_at, completed_at, customer_name')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false })
+                .limit(12)
+            : Promise.resolve({ data: [], error: null }),
+          workshopRoles.includes(staff.role)
+            ? supabase.from('repairs')
+                .select('id, repair_number, status, issue_description, opened_at, created_at, technician_user_id')
+                .eq('shop_id', staff.shopId)
+                .order('created_at', { ascending: false })
+                .limit(100)
+            : Promise.resolve({ data: [], error: null }),
+        ]
+        const [summaryResult, salesResult, repairsResult] = await Promise.all(requests)
+        if (summaryResult.error) throw summaryResult.error
+        if (salesResult.error) throw salesResult.error
+        if (repairsResult.error) throw repairsResult.error
 
-          if (error) throw error
-          if (!cancelled) setDashboardSales(data || [])
-        } else if (staff.role === 'technician') {
-          const { data, error } = await supabase
-            .from('repairs')
-            .select('*')
-            .eq('shop_id', staff.shopId)
-            .order('created_at', { ascending: false })
-            .limit(500)
-
-          if (error) throw error
-          if (!cancelled) setDashboardRepairs(data || [])
+        if (!cancelled) {
+          setDashboardSummary(summaryResult.data || null)
+          setDashboardSales(salesResult.data || [])
+          setDashboardRepairs(repairsResult.data || [])
         }
       } catch (err) {
         if (!cancelled) setDashboardError(err.message || 'Could not load the overview.')
@@ -2336,28 +2488,36 @@ export default function App() {
         Number(item.reorder_level || 0)
     ).length
 
-    const financialRoles = ['owner', 'shop_admin', 'manager', 'accountant']
+    const financialRoles = ['owner', 'manager', 'accountant']
     const canViewFinancialOverview = financialRoles.includes(role)
-    const todayStart = new Date()
-    todayStart.setHours(0, 0, 0, 0)
-    const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1)
-
-    const salesToday = dashboardSales.filter((sale) => new Date(sale.created_at) >= todayStart)
-    const salesThisMonth = dashboardSales.filter((sale) => new Date(sale.created_at) >= monthStart)
+    const todayParts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Kampala',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date()).map((part) => [part.type, part.value]))
+    const todayKey = `${todayParts.year}-${todayParts.month}-${todayParts.day}`
+    const monthKey = `${todayParts.year}-${todayParts.month}`
+    const salesToday = dashboardSales.filter((sale) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date(sale.created_at)) === todayKey)
+    const salesThisMonth = dashboardSales.filter((sale) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date(sale.created_at)).startsWith(monthKey))
     const completedDashboardSales = dashboardSales.filter((sale) => sale.status === 'completed')
     const partiallyPaidDashboardSales = dashboardSales.filter((sale) => sale.status === 'partially_paid')
-    const outstandingBalance = dashboardSales.reduce(
+    const todaySummary = dashboardSummary?.sales?.daily?.find((item) => item.day === todayKey)
+    const outstandingBalance = Number(dashboardSummary?.sales?.outstanding_ugx ?? dashboardSales.reduce(
       (sum, sale) => sum + Math.max(0, Number(sale.total_ugx || 0) - Number(sale.amount_paid_ugx || 0)),
       0
-    )
-    const salesTodayTotal = salesToday.reduce((sum, sale) => sum + Number(sale.total_ugx || 0), 0)
-    const monthSalesTotal = salesThisMonth.reduce((sum, sale) => sum + Number(sale.total_ugx || 0), 0)
-    const paymentsReceivedTotal = dashboardSales.reduce((sum, sale) => sum + Number(sale.amount_paid_ugx || 0), 0)
+    ))
+    const salesTodayTotal = Number(todaySummary?.revenue_ugx ?? salesToday.reduce((sum, sale) => sum + Number(sale.total_ugx || 0), 0))
+    const salesTodayCount = Number(todaySummary?.sales_count ?? salesToday.length)
+    const monthSalesTotal = Number(dashboardSummary?.sales?.revenue_ugx ?? salesThisMonth.reduce((sum, sale) => sum + Number(sale.total_ugx || 0), 0))
+    const monthSalesCount = Number(dashboardSummary?.sales?.sales_count ?? salesThisMonth.length)
+    const paymentsReceivedTotal = Number(dashboardSummary?.finance?.confirmed_payments_ugx ?? dashboardSummary?.sales?.collected_ugx ?? dashboardSales.reduce((sum, sale) => sum + Number(sale.amount_paid_ugx || 0), 0))
 
     const repairStatusText = (repair) => String(repair.status || '').toLowerCase()
-    const repairsWaiting = dashboardRepairs.filter((repair) => ['pending', 'received', 'open'].includes(repairStatusText(repair))).length
-    const repairsInProgress = dashboardRepairs.filter((repair) => ['diagnosing', 'in_progress', 'in progress', 'repairing'].includes(repairStatusText(repair))).length
-    const repairsCompleted = dashboardRepairs.filter((repair) => ['completed', 'repaired', 'ready'].includes(repairStatusText(repair))).length
+    const repairsWaiting = Number(dashboardSummary?.workshop?.open_repairs ?? dashboardRepairs.filter((repair) => ['pending', 'received', 'open'].includes(repairStatusText(repair))).length)
+    const repairsInProgress = Number(dashboardSummary?.workshop?.assigned_to_me ?? dashboardRepairs.filter((repair) => ['diagnosing', 'in_progress', 'in progress', 'repairing'].includes(repairStatusText(repair))).length)
+    const repairsCompleted = Number(dashboardSummary?.workshop?.completed_repairs ?? dashboardRepairs.filter((repair) => ['completed', 'repaired', 'ready'].includes(repairStatusText(repair))).length)
+    const repairRecordsTotal = Number(dashboardSummary?.workshop?.total_repair_records ?? dashboardRepairs.length)
 
     const selectedReportDate = new Date(`${reportDate}T00:00:00`)
     const reportStart = new Date(selectedReportDate)
@@ -2597,35 +2757,50 @@ export default function App() {
           </div>
 
           <nav className="pos-nav" aria-label="Main navigation">
+            <div className="nav-search-wrap">
+              <input className="nav-search" value={navSearch} onChange={(event) => setNavSearch(event.target.value)} placeholder="Search features..." aria-label="Search features" />
+            </div>
             {[
-              ['Overview', '▦'],
-              ['Inventory', '▤'],
-              ['Stock Management', '▣'],
-              ...(['owner', 'shop_admin', 'manager', 'accountant', 'inventory_manager', 'technician'].includes(staff.role) ? [['Stock Transfers', '⇄']] : []),
-              ['Receive Stock', '+'],
-              ['Stock Adjustments', '−'],
-              ...(canManageRepairs || isAccountant ? [['Repairs', '⌕']] : []),
-              ...(canViewHistory ? [['Laptop History', '◷']] : []),
-              ...(canProcessReturns || isAccountant ? [['Returns', '↩']] : []),
-              ...(['owner', 'shop_admin', 'manager', 'salesperson', 'accountant'].includes(staff.role) ? [['Point of sale', '＋'], ['Sales history', '↗']] : []),
-              ...(canManagePayments ? [['Payments', '¤']] : []),
-              ...(['owner', 'shop_admin', 'manager', 'accountant'].includes(staff.role) ? [['Reports', '▥']] : []),
-              ...(['owner', 'shop_admin', 'manager', 'salesperson'].includes(staff.role) ? [['Customers', '○']] : []),
-            ].map(([label, symbol]) => (
-              <button key={label} className={`nav-item ${activeTab === label ? 'active' : ''}`} onClick={() => {
-                if (label === 'Customers') { setSelectedCustomer(null); setCustomerFormOpen(false) }
-                setActiveTab(label)
-              }}>
-                <span className="nav-symbol">{symbol}</span>{label}
-                {label === 'Inventory' && <span className="nav-count">{inventory.length}</span>}
-                {label === 'Customers' && <span className="nav-count">{customers.length}</span>}
-              </button>
-            ))}
-            {['owner', 'manager', 'shop_admin'].includes(staff.role) && (
-              <button className={`nav-item ${activeTab === 'Employee Management' ? 'active' : ''}`} onClick={() => setActiveTab('Employee Management')}>
-                <span className="nav-symbol">♙</span>Employee Management<span className="nav-count">{employeeRows.length}</span>
-              </button>
-            )}
+              { title: 'Overview', items: [['Overview', '▦', true]] },
+              { title: 'Retail', items: [['Point of sale', '＋', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Sales history', '↗', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Customers', '○', ['owner', 'manager'].includes(staff.role)]] },
+              { title: 'Inventory', items: [['Inventory', '▤', true], ['Stock Management', '▣', true], ['Receive Stock', '+', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Stock Adjustments', '−', ['owner', 'manager'].includes(staff.role)], ['Stock Transfers', '⇄', ['owner', 'manager', 'accountant', 'technician'].includes(staff.role)], ['Repairs', '⌕', canManageRepairs || isAccountant], ['Returns', '↩', canProcessReturns || isAccountant], ['Laptop History', '◷', canViewHistory]] },
+              { title: 'Finance', items: [['Payments', '¤', canManagePayments]] },
+              { title: 'People', items: [['Employee Management', '♙', isOwnerOrManager]] },
+              { title: 'Analytics & Reports', items: [['Reports', '▥', ['owner', 'manager', 'accountant'].includes(staff.role)], ['Audit Activity', '◷', ['owner', 'manager', 'accountant'].includes(staff.role)]] },
+              { title: 'Settings', items: [['Settings', '⚙', true]] },
+            ].map((group) => {
+              const visibleItems = group.items.filter(([label, symbol, allowed]) => allowed && label.toLowerCase().includes(navSearch.trim().toLowerCase()))
+              if (!visibleItems.length) return null
+              return (
+                <div className="nav-group" key={group.title}>
+                  <span className="nav-group-title">{group.title}</span>
+                  {visibleItems.map(([label, symbol]) => (
+                    <button key={label} className={`nav-item ${activeTab === label ? 'active' : ''}`} onClick={() => {
+                      if (label === 'Customers') { setSelectedCustomer(null); setCustomerFormOpen(false) }
+                      setActiveTab(label)
+                    }}>
+                      <span className="nav-symbol">{symbol}</span>{label}
+                      {label === 'Inventory' && <span className="nav-count">{inventory.length}</span>}
+                      {label === 'Customers' && <span className="nav-count">{customers.length}</span>}
+                      {label === 'Employee Management' && <span className="nav-count">{employeeRows.length}</span>}
+                    </button>
+                  ))}
+                </div>
+              )
+            })}
+            {!navSearch.trim() && null}
+            {navSearch.trim() && ![
+              'Overview','Point of sale','Sales history','Customers','Inventory','Stock Management','Receive Stock','Stock Adjustments','Stock Transfers','Repairs','Returns','Laptop History','Payments','Employee Management','Reports','Audit Activity','Settings'
+            ].some((label) => label.toLowerCase().includes(navSearch.trim().toLowerCase()) && (
+              (label === 'Overview' || ['Inventory','Stock Management','Settings'].includes(label)) ||
+              (label === 'Point of sale' || label === 'Sales history' || ['owner','manager','accountant'].includes(staff.role)) &&
+                (label !== 'Customers' || ['owner','manager'].includes(staff.role)) ||
+              (label === 'Repairs' && (canManageRepairs || isAccountant)) ||
+              (label === 'Returns' && (canProcessReturns || isAccountant)) ||
+              (label === 'Laptop History' && canViewHistory) ||
+              (label === 'Payments' && canManagePayments) ||
+              (label === 'Employee Management' && isOwnerOrManager)
+            )) && <p className="nav-no-results">No matching features</p>}
           </nav>
 
           <div className="sidebar-user">
@@ -2687,7 +2862,11 @@ export default function App() {
                                 ? 'Track revenue, sales performance and payment collections.'
                                 : activeTab === 'Employee Management'
                                   ? 'View staff accounts, assigned roles and account status.'
-                                  : 'Record damaged, missing, returned or internally used stock.'}
+                                  : activeTab === 'Audit Activity'
+                                    ? 'Review who changed important shop records and when.'
+                                    : activeTab === 'Settings'
+                                      ? 'Review your active shop, account and access role.'
+                                      : 'Record damaged, missing, returned or internally used stock.'}
                 </p>
               </div>
 
@@ -2703,12 +2882,12 @@ export default function App() {
                       <article className="stat-card">
                         <div className="stat-top"><span>Sales today</span><span className="stat-icon green">¤</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : formatUGX(salesTodayTotal)}</strong>
-                        <span className="stat-description">{salesToday.length} sale{salesToday.length === 1 ? '' : 's'} recorded today</span>
+                        <span className="stat-description">{salesTodayCount} sale{salesTodayCount === 1 ? '' : 's'} recorded today</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Sales this month</span><span className="stat-icon blue">▥</span></div>
                         <strong className="stat-number">{dashboardLoading ? 'Loading...' : formatUGX(monthSalesTotal)}</strong>
-                        <span className="stat-description">{salesThisMonth.length} sale{salesThisMonth.length === 1 ? '' : 's'} this month</span>
+                        <span className="stat-description">{monthSalesCount} sale{monthSalesCount === 1 ? '' : 's'} this month</span>
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Payments received</span><span className="stat-icon purple">✓</span></div>
@@ -2769,7 +2948,7 @@ export default function App() {
                       </article>
                       <article className="stat-card">
                         <div className="stat-top"><span>Total repair records</span><span className="stat-icon purple">▤</span></div>
-                        <strong className="stat-number">{dashboardLoading ? 'Loading...' : dashboardRepairs.length}</strong>
+                        <strong className="stat-number">{dashboardLoading ? 'Loading...' : repairRecordsTotal}</strong>
                         <span className="stat-description">Operational repair history</span>
                       </article>
                     </div>
@@ -2801,6 +2980,18 @@ export default function App() {
                   </>
                 ) : (
                   <div className="dashboard-note"><span className="note-icon">i</span><p>Your overview is limited to your assigned role.</p></div>
+                )}
+                {dashboardSummary?.inventory && (
+                  <section className="panel-card dashboard-inventory-summary">
+                    <div className="panel-heading"><div><h2>Inventory overview</h2><p>Current stock position across tracked products and serialized units.</p></div></div>
+                    <div className="stats-grid">
+                      <article className="stat-card"><div className="stat-top"><span>Tracked products</span><span className="stat-icon blue">▤</span></div><strong className="stat-number">{dashboardSummary.inventory.tracked_products}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Available serialized units</span><span className="stat-icon green">✓</span></div><strong className="stat-number">{dashboardSummary.inventory.serialized_units_available}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Low stock</span><span className="stat-icon orange">!</span></div><strong className="stat-number">{dashboardSummary.inventory.low_stock_products}</strong></article>
+                      <article className="stat-card"><div className="stat-top"><span>Out of stock</span><span className="stat-icon purple">−</span></div><strong className="stat-number">{dashboardSummary.inventory.out_of_stock_products}</strong></article>
+                      {dashboardSummary.people && <article className="stat-card"><div className="stat-top"><span>Active employees</span><span className="stat-icon blue">♙</span></div><strong className="stat-number">{dashboardSummary.people.active_employees}</strong></article>}
+                    </div>
+                  </section>
                 )}
               </>
             )}
@@ -4084,7 +4275,7 @@ export default function App() {
                       <label>Email address<input type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} required maxLength={320} placeholder="employee@example.com" /></label>
                       <label>Phone number<input type="tel" value={invitePhone} onChange={(event) => setInvitePhone(event.target.value)} maxLength={30} placeholder="e.g. 07..." /></label>
                       <label>Role<select value={inviteRole} onChange={(event) => setInviteRole(event.target.value)}>
-                        {(staff.role === 'owner' ? ['manager', 'accountant', 'technician', 'salesperson', 'inventory_manager', 'owner'] : staff.role === 'manager' ? ['manager', 'accountant', 'technician'] : ['manager', 'accountant', 'technician', 'salesperson', 'inventory_manager']).map((role) => <option key={role} value={role}>{role.replaceAll('_', ' ')}</option>)}
+                        {(staff.role === 'owner' ? ['manager', 'accountant', 'technician'] : ['accountant', 'technician']).map((role) => <option key={role} value={role}>{role.replaceAll('_', ' ')}</option>)}
                       </select></label>
                     </div>
                     {inviteError && <div className="inventory-error" role="alert">{inviteError}</div>}
@@ -4245,7 +4436,7 @@ export default function App() {
                     <div className="panel-card"><strong>{returnUnit.products?.title || 'Laptop'}</strong><p>Serial: {returnUnit.serial_number} · Sale: {returnSale.sale_number || returnSale.id}</p></div>
                     <div className="form-field"><label>Return outcome</label><select value={returnOutcome} onChange={(e) => setReturnOutcome(e.target.value)}><option value="return_to_stock">Return to stock</option><option value="under_repair">Send for repair</option><option value="damaged">Mark as damaged</option></select></div>
                     <div className="form-field"><label>Refund method</label><select value={returnRefundMethod} onChange={(e) => setReturnRefundMethod(e.target.value)}><option value="cash">Cash</option><option value="mobile_money">Mobile Money</option><option value="bank">Bank</option></select></div>
-                    <div className="form-field"><label>Refund amount</label><input type="number" min="0" value={returnRefundAmount} onChange={(e) => setReturnRefundAmount(e.target.value)} /></div>
+                    <div className="form-field"><label>Refund amount (maximum UGX {returnMaxRefund.toLocaleString()})</label><input type="number" min="0" max={returnMaxRefund} value={returnRefundAmount} onChange={(e) => setReturnRefundAmount(e.target.value)} /></div>
                     <div className="form-field"><label>Reason</label><textarea rows="3" value={returnReason} onChange={(e) => setReturnReason(e.target.value)} required /></div>
                     <div className="form-field"><label>Notes</label><textarea rows="3" value={returnNotes} onChange={(e) => setReturnNotes(e.target.value)} /></div>
                     <button className="primary-action" disabled={returnLoading}>{returnLoading ? 'Processing...' : 'Process return'}</button>
@@ -4272,6 +4463,7 @@ export default function App() {
                   {repairUnit && (
                     <form className="stock-adjust-form" onSubmit={handleOpenRepair}>
                       <div className="panel-card"><strong>{repairUnit.products?.title || 'Laptop'}</strong><p>Serial: {repairUnit.serial_number} · Current status: {String(repairUnit.status).replaceAll('_', ' ')}</p></div>
+                      {isOwnerOrManager && <div className="form-field"><label>Assign Technician</label><select value={repairTechnicianId} onChange={(e) => setRepairTechnicianId(e.target.value)}><option value="">Leave unassigned</option>{repairTechnicians.map((technician) => <option key={technician.user_id} value={technician.user_id}>{technician.full_name || technician.email || 'Technician'}</option>)}</select></div>}
                       <div className="form-field"><label>Issue description</label><textarea rows="4" value={repairIssue} onChange={(e) => setRepairIssue(e.target.value)} required /></div>
                       <div className="form-field"><label>Notes</label><textarea rows="3" value={repairNotes} onChange={(e) => setRepairNotes(e.target.value)} /></div>
                       <button className="primary-action" disabled={repairLoading}>{repairLoading ? 'Opening...' : 'Open repair'}</button>
@@ -4280,10 +4472,14 @@ export default function App() {
                 </section>}
                 <section className="panel-card stock-history-panel">
                   <div className="panel-heading"><div><h2>Repair cases</h2><p>{canManageRepairs ? 'Select a case to update progress or complete the repair.' : 'View repair records and repair costs.'}</p></div><button className="refresh-button" onClick={loadRepairs}>Refresh</button></div>
-                  <div className="table-scroll"><table className="inventory-table"><thead><tr><th>Repair</th><th>Laptop</th><th>Serial</th><th>Status</th><th>Opened</th><th>Action</th></tr></thead><tbody>{repairRows.map((repair) => <tr key={repair.id}><td>{repair.repair_number}</td><td>{repair.inventory_units?.products?.title || 'Laptop'}</td><td>{repair.inventory_units?.serial_number || '—'}</td><td>{String(repair.status).replaceAll('_', ' ')}</td><td>{repair.opened_at ? new Date(repair.opened_at).toLocaleString() : '—'}</td><td>{canManageRepairs ? <button className="stock-adjust-button" onClick={() => { setSelectedRepair(repair); setRepairStatus(repair.status === 'open' ? 'diagnosing' : repair.status); setRepairDiagnosis(repair.diagnosis || ''); setRepairWork(repair.repair_work || ''); setRepairCost(String(repair.repair_cost_ugx || 0)); }}>Manage</button> : 'View only'}</td></tr>)}</tbody></table></div>
+                  <div className="table-scroll"><table className="inventory-table"><thead><tr><th>Repair</th><th>Laptop</th><th>Serial</th><th>Technician</th><th>Status</th><th>Opened</th><th>Action</th></tr></thead><tbody>{repairRows.map((repair) => <tr key={repair.id}><td>{repair.repair_number}</td><td>{repair.inventory_units?.products?.title || 'Laptop'}</td><td>{repair.inventory_units?.serial_number || '—'}</td><td>{repairTechnicians.find((technician) => technician.user_id === repair.technician_user_id)?.full_name || (repair.technician_user_id ? 'Assigned Technician' : 'Unassigned')}</td><td>{String(repair.status).replaceAll('_', ' ')}</td><td>{repair.opened_at ? new Date(repair.opened_at).toLocaleString() : '—'}</td><td>{canManageRepairs ? <button className="stock-adjust-button" onClick={() => { setSelectedRepair(repair); setRepairStatus(repair.status === 'open' ? 'diagnosing' : repair.status); setRepairDiagnosis(repair.diagnosis || ''); setRepairWork(repair.repair_work || ''); setRepairCost(String(repair.repair_cost_ugx || 0)); setRepairTechnicianId(repair.technician_user_id || ''); }}>Manage</button> : 'View only'}</td></tr>)}</tbody></table></div>
                   {canManageRepairs && selectedRepair && (
                     <div className="stock-adjust-modal" style={{ marginTop: 20 }}>
                       <div className="panel-heading"><div><h2>{selectedRepair.repair_number}</h2><p>{selectedRepair.inventory_units?.serial_number}</p></div><button className="modal-close" onClick={() => setSelectedRepair(null)}>×</button></div>
+                      {isOwnerOrManager && <form className="stock-adjust-form" onSubmit={(event) => { event.preventDefault(); handleAssignRepairTechnician(); }}>
+                        <div className="form-field"><label>Assigned Technician</label><select value={repairTechnicianId} onChange={(e) => setRepairTechnicianId(e.target.value)}><option value="">Select Technician</option>{repairTechnicians.map((technician) => <option key={technician.user_id} value={technician.user_id}>{technician.full_name || technician.email || 'Technician'}</option>)}</select></div>
+                        <button className="stock-adjust-button" disabled={repairLoading || !repairTechnicianId}>Save assignment</button>
+                      </form>}
                       <form className="stock-adjust-form" onSubmit={handleUpdateRepair}>
                         <div className="form-field"><label>Repair status</label><select value={repairStatus} onChange={(e) => setRepairStatus(e.target.value)}><option value="diagnosing">Diagnosing</option><option value="in_progress">In progress</option><option value="waiting_for_parts">Waiting for parts</option></select></div>
                         <div className="form-field"><label>Diagnosis</label><textarea rows="3" value={repairDiagnosis} onChange={(e) => setRepairDiagnosis(e.target.value)} /></div>
@@ -4298,6 +4494,7 @@ export default function App() {
                         <div className="form-field"><label>Repair work completed</label><textarea rows="4" value={repairWork} onChange={(e) => setRepairWork(e.target.value)} required /></div>
                         <button className="primary-action" disabled={repairLoading}>{repairLoading ? 'Completing...' : 'Complete repair'}</button>
                       </form>
+                      {isOwnerOrManager && <button type="button" className="refresh-button" onClick={handleCancelRepair} disabled={repairLoading}>Cancel repair</button>}
                     </div>
                   )}
                 </section>
@@ -4316,6 +4513,46 @@ export default function App() {
                   <section className="stock-history-panel"><h3>Stock movements</h3>{laptopHistory.stock_movements?.length ? laptopHistory.stock_movements.map((item) => <div className="panel-card" key={item.id}><strong>{String(item.movement_type).replaceAll('_', ' ')}</strong><p>{item.reference || 'No reference'} · {item.reason || 'No reason'} · {new Date(item.created_at).toLocaleString()}</p></div>) : <p>No stock movements recorded.</p>}</section>
                   <section className="stock-history-panel"><h3>Audit events</h3>{laptopHistory.audit_events?.length ? laptopHistory.audit_events.map((item, index) => <div className="panel-card" key={`${item.created_at}-${index}`}><strong>{String(item.action).replaceAll('_', ' ')}</strong><p>{new Date(item.created_at).toLocaleString()}</p></div>) : <p>No audit events recorded.</p>}</section>
                 </>}
+              </section>
+            )}
+
+            {activeTab === 'Settings' && (
+              <section className="panel-card settings-page">
+                <div className="panel-heading"><div><h2>Shop and account settings</h2><p>Current workspace details and access information.</p></div></div>
+                <div className="settings-grid">
+                  <div><span>Active shop</span><strong>{staff.shopName || 'Stagyon'}</strong></div>
+                  <div><span>Signed-in account</span><strong>{staff.email}</strong></div>
+                  <div><span>Access role</span><strong>{String(staff.role || '').replaceAll('_', ' ')}</strong></div>
+                  <div><span>Database connection</span><strong>Connected</strong></div>
+                </div>
+                <div className="settings-help">
+                  <h3>Access and security</h3>
+                  <p>Your available pages and actions follow your assigned shop role. An Owner or Manager handles employee access and shop-wide operational settings.</p>
+                  <p>For account security, use a unique password and sign out on shared devices.</p>
+                </div>
+              </section>
+            )}
+
+            {activeTab === 'Audit Activity' && (
+              <section className="panel-card audit-page">
+                <div className="panel-heading"><div><h2>Audit activity</h2><p>Recent changes to important shop records, with the user and time recorded.</p></div><button type="button" className="refresh-button" onClick={() => setAuditRefresh((value) => value + 1)} disabled={auditLoading}>{auditLoading ? 'Loading...' : 'Refresh activity'}</button></div>
+                {auditError && <div className="inventory-error" role="alert">{auditError}</div>}
+                {auditLoading ? <div className="inventory-state">Loading audit activity...</div> : auditRows.length ? (
+                  <div className="table-scroll">
+                    <table className="inventory-table">
+                      <thead><tr><th>Action</th><th>Record</th><th>Changed by</th><th>Details</th><th>Date</th></tr></thead>
+                      <tbody>{auditRows.map((item) => (
+                        <tr key={item.id}>
+                          <td>{String(item.action || '').replaceAll('_', ' ')}</td>
+                          <td>{String(item.entity_type || 'Record').replaceAll('_', ' ')}</td>
+                          <td>{item.actor_name || 'Team member'}</td>
+                          <td className="audit-detail-cell">{item.details ? JSON.stringify(item.details) : 'No extra details'}</td>
+                          <td>{item.created_at ? new Date(item.created_at).toLocaleString() : '—'}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                ) : <div className="inventory-state">No audit activity is available for this period.</div>}
               </section>
             )}
 
