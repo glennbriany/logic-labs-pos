@@ -528,6 +528,9 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     {notice && <div className="fw-notice" role="status"><span>{notice}</span><button onClick={() => setNotice('')}>×</button></div>}
 
     {page === 'Overview' && <div className="fw-page">
+      <div className="fw-notice fw-notice-warning">
+        <span>Ledger coverage is being established. These figures include approved entries in the Finance ledger. Existing POS sales, stock movements, supplier invoices, expense approvals and payroll records are not yet posted here automatically, so do not treat this page as the complete business position until those connections and opening balances are completed.</span>
+      </div>
       <div className="fw-section-heading"><div><h3>Business financial position</h3><p>Figures are calculated from posted journal entries only.</p></div><Status value="posted"/></div>
       <div className="fw-metrics">
         <Metric label="Available money" value={totals.cash} note="Cash, bank and mobile money" tone={totals.cash > 0 ? 'green' : 'red'}/>
@@ -662,7 +665,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
     </div>}
 
     {page === 'Financial Statements' && <div className="fw-page">
-      <div className="fw-section-heading"><div><h3>Financial statements</h3><p>Reports generated from approved and posted journal entries.</p></div></div>
+      <div className="fw-section-heading fw-print-hide"><div><h3>Financial statements</h3><p>Reports generated from approved and posted journal entries.</p></div><button className="fw-button fw-button-secondary" onClick={() => window.print()}>Print / Save PDF</button></div>
       <section className="fw-panel"><div className="fw-report-controls">
         <Field label="Statement"><select value={statementMode} onChange={(e) => setStatementMode(e.target.value)}><option>Balance Sheet</option><option>Profit & Loss</option><option>Cash Flow</option><option>Trial Balance</option><option>Working Capital</option></select></Field>
         <Field label="From date"><input type="date" value={statementStart} onChange={(e) => setStatementStart(e.target.value)}/></Field>
