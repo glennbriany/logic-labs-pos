@@ -713,7 +713,7 @@ export default function FinanceWorkspace({ shopId, role = 'accountant' }) {
           )}</strong></div>
           <p className="fw-muted">The system balances assets against liabilities and owner's capital. Submission sends the opening position to an Owner or Manager for approval.</p>
           <button className="fw-button fw-button-primary" disabled={busy} onClick={saveOpeningBalances}>{openingEntry ? 'Save corrections and resubmit' : 'Submit opening balances for approval'}</button>
-        </>
+        </>}
       </section>
       <section className="fw-panel"><h3>Capital accounts</h3>
         {accountBalances.filter((a) => a.account_type === 'equity').map((a) => <div className="fw-list-row" key={a.id}><div><strong>{a.name}</strong><small>{a.code}</small></div><b>{money(a.balance)}</b></div>)}
