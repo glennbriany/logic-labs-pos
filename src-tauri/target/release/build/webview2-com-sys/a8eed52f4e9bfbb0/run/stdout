@@ -1,2 +1,0 @@
-cargo:rustc-link-search=native=C:\Users\HP\Documents\GitHub\logic-labs-pos\src-tauri\target\release\build\webview2-com-sys/a8eed52f4e9bfbb0\out\x64
-cargo:rustc-link-lib=advapi32
